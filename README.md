@@ -13,7 +13,7 @@
 
 普通玩家**无需安装 Unity**，直接前往本仓库右侧 **[Releases](../../releases)** 页面下载最新版本：
 
-1. 下载最新 `舟铲铲_Win64_v1.3.0.zip`（Windows 10 / 11 64 位）。
+1. 下载最新 `ZhouChanChan_Win64_v1.3.0.zip`（Windows 10 / 11 64 位）。
 2. **完整解压**到任意文件夹（不要只单独拖出 `.exe`）。
 3. 双击运行 **`ArknightsAutoChess.exe`** 即可开始游玩！
 
