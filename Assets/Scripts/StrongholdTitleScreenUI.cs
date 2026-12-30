@@ -8,8 +8,8 @@ namespace ArknightsAutoChess
     public partial class StrongholdHudBuilder
     {
         // ==================== Title Screen & Modals State ====================
-        private static readonly Color CompBasePanelBg = new Color(0.036f, 0.060f, 0.106f, 0.94f);
-        private static readonly Color CompTabAccent = new Color(0.18f, 0.90f, 0.68f);
+        private static readonly Color CompBasePanelBg = new Color(0.031f, 0.078f, 0.145f, 0.95f);
+        private static readonly Color CompTabAccent = new Color(0.000f, 0.898f, 1.000f);
 
         private bool _lastKnownBorderless = true;
         private bool _lastKnownMuted;
@@ -54,6 +54,8 @@ namespace ArknightsAutoChess
         private GameObject _settingsModal;
         private GameObject _settingsGeneralPage;
         private GameObject _settingsApiPage;
+        private GameObject _settingsReturnTitleBtnObj;
+        private RectTransform _settingsExitBtnRect;
         private int _settingsTabIndex;
         private Image _setTabGeneralBg;
         private Image _setTabGeneralBorder;
@@ -70,10 +72,10 @@ namespace ArknightsAutoChess
         private Image _setModeWindowBorder;
         private Text _setModeWindowText;
 
-        private readonly Image[] _setResBgs = new Image[3];
-        private readonly Image[] _setResBorders = new Image[3];
-        private readonly Text[] _setResTexts = new Text[3];
-        private static readonly string[] ResPresetLabels = { "1280 × 720", "1600 × 900", "1920 × 1080" };
+        private readonly Image[] _setResBgs = new Image[5];
+        private readonly Image[] _setResBorders = new Image[5];
+        private readonly Text[] _setResTexts = new Text[5];
+        private static readonly string[] ResPresetLabels = { "1280 × 720", "1600 × 900", "1920 × 1080", "2K (1440p)", "4K (2160p)" };
 
         private Image _setMuteBg;
         private Image _setMuteBorder;
@@ -230,7 +232,7 @@ namespace ArknightsAutoChess
                     case 2: _modeModalTitleText.text = "模拟对战"; break;
                     case 3: _modeModalTitleText.text = "模拟对战"; break;
                     case 4: _modeModalTitleText.text = "竞猜模式"; break;
-                    case 5: _modeModalTitleText.text = "是否开启黑哨系统？"; break;
+                    case 5: _modeModalTitleText.text = "是否开启大手系统？"; break;
                     case 6: _modeModalTitleText.text = "选择参赛 AI"; break;
                     default: _modeModalTitleText.text = "选择游戏模式"; break;
                 }
@@ -346,8 +348,12 @@ namespace ArknightsAutoChess
             if (_compendiumModal != null) _compendiumModal.SetActive(false);
             if (_settingsModal != null)
             {
+                bool inGame = _titleOverlay == null || !_titleOverlay.activeSelf;
+                if (_settingsReturnTitleBtnObj != null) _settingsReturnTitleBtnObj.SetActive(inGame);
+                if (_settingsExitBtnRect != null) _settingsExitBtnRect.anchoredPosition = new Vector2(inGame ? 358f : 182f, 20f);
                 RefreshSettingsControls();
                 _settingsModal.SetActive(true);
+                _settingsModal.transform.SetAsLastSibling();
                 SwitchSettingsTab(tabIndex, prepareApiDraft);
             }
         }
@@ -428,7 +434,7 @@ namespace ArknightsAutoChess
         {
             if (s == null) return;
             _lastKnownBorderless = s.IsBorderless;
-            _lastKnownResPreset = Mathf.Clamp(s.WindowResPreset, 0, 2);
+            _lastKnownResPreset = Mathf.Clamp(s.WindowResPreset, 0, ResPresetLabels.Length - 1);
             _lastKnownMuted = s.IsMuted;
             _lastKnownMasterVol = Mathf.Clamp01(s.MasterVolume);
             _lastKnownSfxVol = Mathf.Clamp01(s.SfxVolume);
@@ -501,30 +507,30 @@ namespace ArknightsAutoChess
             bsImg.raycastTarget = false;
             SetAnchoredRect(botScrim, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 138f));
 
-            // 2. Top Editorial Telemetry Strip
-            var topStrip = CreateFlatPanel(_titleOverlay.transform, "TitleTopStrip", new Color(0.016f, 0.032f, 0.062f, 0.62f));
+            // 2. Top Editorial Telemetry Strip (Sci-Fi Holographic Obsidian + Electric Cyan)
+            var topStrip = CreateFlatPanel(_titleOverlay.transform, "TitleTopStrip", new Color(0.016f, 0.055f, 0.122f, 0.78f));
             SetAnchoredRect(topStrip, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 46f));
-            var stripLine = CreateFlatPanel(topStrip.transform, "BottomHairline", new Color(0.24f, 0.78f, 0.96f, 0.28f));
+            var stripLine = CreateFlatPanel(topStrip.transform, "BottomHairline", new Color(0.000f, 0.898f, 1.000f, 0.48f));
             stripLine.GetComponent<Image>().raycastTarget = false;
-            SetAnchoredRect(stripLine, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 1f));
+            SetAnchoredRect(stripLine, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 1.5f));
 
-            var statusDot = CreateFlatPanel(topStrip.transform, "StandbyDot", new Color(0.18f, 0.92f, 0.68f, 1f));
+            var statusDot = CreateFlatPanel(topStrip.transform, "StandbyDot", new Color(0.294f, 0.906f, 0.820f, 1f));
             var sdImg = statusDot.GetComponent<Image>();
             sdImg.sprite = _circleSprite;
             sdImg.raycastTarget = false;
             SetAnchoredRect(statusDot, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(68f, 0f), new Vector2(8f, 8f));
 
-            var stripLeft = CreateText(topStrip.transform, "StripLeft", "STRONGHOLD PROTOCOL  //  ARENA STANDBY", 12, new Color(0.56f, 0.84f, 0.96f, 0.92f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            var stripLeft = CreateText(topStrip.transform, "StripLeft", "STRONGHOLD PROTOCOL  //  ARENA STANDBY", 12, new Color(0.000f, 0.898f, 1.000f, 0.96f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(stripLeft.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(86f, 0f), new Vector2(460f, 24f));
 
-            var badgeBtnGo = CreatePanel(topStrip.transform, "TitleStatusBadgeBtn", new Color(0.05f, 0.12f, 0.22f, 0.86f), 6f);
-            SetAnchoredRect(badgeBtnGo, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-68f, 0f), new Vector2(268f, 28f));
-            AddGlassBorder(badgeBtnGo, new Color(0.32f, 0.80f, 0.96f, 0.42f), 6f);
+            var badgeBtnGo = CreatePanel(topStrip.transform, "TitleStatusBadgeBtn", new Color(0.067f, 0.110f, 0.176f, 0.92f), 6f);
+            SetAnchoredRect(badgeBtnGo, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-68f, 0f), new Vector2(280f, 28f));
+            AddGlassBorder(badgeBtnGo, new Color(0.000f, 0.898f, 1.000f, 0.52f), 6f);
             var badgeBtn = badgeBtnGo.AddComponent<Button>();
             badgeBtn.targetGraphic = badgeBtnGo.GetComponent<Image>();
             ApplyButtonStyle(badgeBtn);
             badgeBtn.onClick.AddListener(OpenSettingsModal);
-            _titleStatusBadgeText = CreateText(badgeBtnGo.transform, "Text", "无边框全屏  ·  音量 85%", 12, new Color(0.84f, 0.94f, 0.99f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            _titleStatusBadgeText = CreateText(badgeBtnGo.transform, "Text", "无边框全屏  ·  音量 85%", 12, new Color(0.765f, 0.961f, 1.000f), TextAnchor.MiddleCenter, FontStyle.Bold);
             StretchFull(_titleStatusBadgeText.gameObject);
 
             // 3. Left Hero Lockup & Command Deck
@@ -534,18 +540,18 @@ namespace ArknightsAutoChess
             _titleHeroRect = hero.GetComponent<RectTransform>();
             _titleHeroRestPos = _titleHeroRect.anchoredPosition;
 
-            // Dual-tone tactical vertical bar
-            var vAccTop = CreateFlatPanel(hero.transform, "AccentTop", new Color(0.18f, 0.90f, 0.68f, 1f));
+            // Dual-tone holographic Sci-Fi vertical accent bar (Electric Cyan + Teal-Mint)
+            var vAccTop = CreateFlatPanel(hero.transform, "AccentTop", new Color(0.000f, 0.898f, 1.000f, 1f));
             vAccTop.GetComponent<Image>().raycastTarget = false;
             SetAnchoredRect(vAccTop, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(-22f, 224f), new Vector2(5f, 84f));
-            var vAccBot = CreateFlatPanel(hero.transform, "AccentBot", new Color(0.96f, 0.78f, 0.30f, 1f));
+            var vAccBot = CreateFlatPanel(hero.transform, "AccentBot", new Color(0.294f, 0.906f, 0.820f, 1f));
             vAccBot.GetComponent<Image>().raycastTarget = false;
             SetAnchoredRect(vAccBot, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(-22f, 148f), new Vector2(5f, 52f));
-            var vAccTick = CreateFlatPanel(hero.transform, "AccentTick", new Color(0.32f, 0.82f, 1.00f, 0.92f));
+            var vAccTick = CreateFlatPanel(hero.transform, "AccentTick", new Color(0.765f, 0.961f, 1.000f, 0.92f));
             vAccTick.GetComponent<Image>().raycastTarget = false;
             SetAnchoredRect(vAccTick, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(-13f, 264f), new Vector2(18f, 2f));
 
-            var eyebrow = CreateText(hero.transform, "Eyebrow", "ARKNIGHTS AUTOCHESS  //  STRONGHOLD PROTOCOL", 13, new Color(0.32f, 0.82f, 1.00f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            var eyebrow = CreateText(hero.transform, "Eyebrow", "ARKNIGHTS AUTOCHESS  //  STRONGHOLD PROTOCOL", 13, new Color(0.000f, 0.898f, 1.000f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(eyebrow.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 252f), new Vector2(470f, 24f));
             AddTextShadow(eyebrow);
 
@@ -553,46 +559,45 @@ namespace ArknightsAutoChess
             SetAnchoredRect(title.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(-2f, 188f), new Vector2(460f, 96f));
             AddTextShadow(title);
 
-            var ulMain = CreateFlatPanel(hero.transform, "UnderlineMain", new Color(0.18f, 0.90f, 0.68f, 0.96f));
+            var ulMain = CreateFlatPanel(hero.transform, "UnderlineMain", new Color(0.000f, 0.898f, 1.000f, 0.98f));
             ulMain.GetComponent<Image>().raycastTarget = false;
             SetAnchoredRect(ulMain, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 134f), new Vector2(220f, 3f));
-            var ulSub = CreateFlatPanel(hero.transform, "UnderlineSub", new Color(0.96f, 0.78f, 0.30f, 0.96f));
+            var ulSub = CreateFlatPanel(hero.transform, "UnderlineSub", new Color(0.294f, 0.906f, 0.820f, 0.96f));
             ulSub.GetComponent<Image>().raycastTarget = false;
             SetAnchoredRect(ulSub, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(228f, 134f), new Vector2(54f, 3f));
 
-            var subtitle = CreateText(hero.transform, "HeroSubtitle", "卫戍协议 × 争锋频道", 23, new Color(0.96f, 0.82f, 0.42f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            var subtitle = CreateText(hero.transform, "HeroSubtitle", "卫戍协议 × 争锋频道", 23, new Color(0.765f, 0.961f, 1.000f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(subtitle.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 104f), new Vector2(460f, 34f));
             AddTextShadow(subtitle);
 
-            // (1) Primary CTA: 开始游戏 (412 x 68, zero remarks)
+            // (1) Primary CTA: 开始游戏 (412 x 68, High-Luminance Electric Cyan matching Stitch Sci-Fi spec)
             var startBtn = CreateTacticalButton(
                 hero.transform, "TitleStartBtn",
-                new Color(0.04f, 0.34f, 0.28f, 0.96f),
-                new Color(0.24f, 0.92f, 0.72f, 0.90f),
-                new Color(0.32f, 1.00f, 0.82f, 1f),
+                new Color(0.000f, 0.898f, 1.000f, 0.98f),
+                new Color(0.765f, 0.961f, 1.000f, 0.96f),
+                new Color(0.000f, 0.212f, 0.239f, 0.90f),
                 11f, out _, out _, out _);
             SetAnchoredRect(startBtn.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 12f), new Vector2(412f, 68f));
-            var playBox = CreatePanel(startBtn.transform, "PlayEmblem", new Color(0.18f, 0.92f, 0.70f, 0.22f), 8f);
+            var playBox = CreatePanel(startBtn.transform, "PlayEmblem", new Color(0.000f, 0.212f, 0.239f, 0.22f), 8f);
             playBox.GetComponent<Image>().raycastTarget = false;
             SetAnchoredRect(playBox, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(40f, 40f));
-            AddGlassBorder(playBox, new Color(0.32f, 1.00f, 0.82f, 0.72f), 8f);
-            var playGlyph = CreateText(playBox.transform, "Glyph", "▶", 18, new Color(0.76f, 1.00f, 0.92f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            AddGlassBorder(playBox, new Color(0.000f, 0.212f, 0.239f, 0.56f), 8f);
+            var playGlyph = CreateText(playBox.transform, "Glyph", "▶", 18, new Color(0.000f, 0.212f, 0.239f), TextAnchor.MiddleCenter, FontStyle.Bold);
             SetAnchoredRect(playGlyph.gameObject, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(2f, 0f), new Vector2(36f, 36f));
 
-            var stMain = CreateText(startBtn.transform, "MainLabel", "开始游戏", 25, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+            var stMain = CreateText(startBtn.transform, "MainLabel", "开始游戏", 25, new Color(0.000f, 0.212f, 0.239f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(stMain.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(72f, 0f), new Vector2(220f, 36f));
-            AddTextShadow(stMain);
-            var enterCap = CreateKeycapBadge(startBtn.transform, "ENTER", 58f, false);
+            var enterCap = CreateKeycapBadge(startBtn.transform, "ENTER", 58f, true);
             SetAnchoredRect(enterCap, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(58f, 24f));
             startBtn.onClick.AddListener(OpenModeSelectModal);
 
-            // (2) Dual Secondary Cards: 图鉴 & 设置 (zero remarks; 配置 API 已融入设置)
-            var dualBaseBg = new Color(0.055f, 0.120f, 0.200f, 0.94f);
+            // (2) Dual Secondary Cards: 图鉴 & 设置 (Obsidian Navy + Electric Cyan / Mint hairlines)
+            var dualBaseBg = new Color(0.067f, 0.110f, 0.176f, 0.96f);
             var compBtn = CreateTacticalButton(
                 hero.transform, "TitleCompendiumBtn",
                 dualBaseBg,
-                new Color(0.96f, 0.78f, 0.30f, 0.66f),
-                new Color(0.98f, 0.82f, 0.36f, 1f),
+                new Color(0.000f, 0.898f, 1.000f, 0.62f),
+                new Color(0.000f, 0.898f, 1.000f, 1f),
                 10f, out _, out _, out _);
             SetAnchoredRect(compBtn.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, -68f), new Vector2(200f, 58f));
             var compMain = CreateText(compBtn.transform, "MainLabel", "图 鉴", 21, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
@@ -605,8 +610,8 @@ namespace ArknightsAutoChess
             var setBtn = CreateTacticalButton(
                 hero.transform, "TitleSettingsBtn",
                 dualBaseBg,
-                new Color(0.30f, 0.79f, 1.00f, 0.62f),
-                new Color(0.38f, 0.86f, 1.00f, 1f),
+                new Color(0.294f, 0.906f, 0.820f, 0.62f),
+                new Color(0.294f, 0.906f, 0.820f, 1f),
                 10f, out _, out _, out _);
             SetAnchoredRect(setBtn.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(212f, -68f), new Vector2(200f, 58f));
             var setMain = CreateText(setBtn.transform, "MainLabel", "设 置", 21, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
@@ -616,28 +621,31 @@ namespace ArknightsAutoChess
             SetAnchoredRect(oCap, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(26f, 20f));
             setBtn.onClick.AddListener(() => OpenSettingsModal(0, true));
 
-            // (3) Exit Bar: 退出游戏 (412 x 48, zero remarks)
+            // (3) Exit Bar: 退出游戏 (Laser Alert Crimson hairline)
             var exitBtn = CreateTacticalButton(
                 hero.transform, "TitleExitBtn",
-                new Color(0.16f, 0.05f, 0.09f, 0.92f),
-                new Color(0.88f, 0.34f, 0.38f, 0.54f),
-                new Color(0.98f, 0.38f, 0.44f, 1f),
+                new Color(0.145f, 0.031f, 0.067f, 0.94f),
+                new Color(1.000f, 0.353f, 0.431f, 0.62f),
+                new Color(1.000f, 0.353f, 0.431f, 1f),
                 9f, out _, out _, out _);
             SetAnchoredRect(exitBtn.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, -142f), new Vector2(412f, 48f));
-            var exitLbl = CreateText(exitBtn.transform, "Label", "退出游戏", 17, new Color(0.98f, 0.84f, 0.85f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            var exitLbl = CreateText(exitBtn.transform, "Label", "退出游戏", 17, new Color(1.000f, 0.698f, 0.718f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(exitLbl.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(22f, 0f), new Vector2(200f, 28f));
             var exCap = CreateKeycapBadge(exitBtn.transform, "ESC", 42f, false);
             SetAnchoredRect(exCap, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(42f, 22f));
             exitBtn.onClick.AddListener(() => OnExitApplication?.Invoke());
 
-            // 4. Bottom-left Footer
-            var footer = CreateText(_titleOverlay.transform, "Footer", "Enter 开始游戏   ·   C 图鉴   ·   O 设置   ·   F11 全屏切换   ·   ESC 退出", 13, new Color(0.68f, 0.78f, 0.88f, 0.88f), TextAnchor.MiddleLeft, FontStyle.Normal);
+            // 4. Bottom Footer + Sci-Fi Version Telemetry
+            var footer = CreateText(_titleOverlay.transform, "Footer", "Enter 开始游戏   ·   C 图鉴   ·   O 设置   ·   F11 全屏切换   ·   ESC 退出", 13, new Color(0.68f, 0.80f, 0.92f, 0.88f), TextAnchor.MiddleLeft, FontStyle.Normal);
             SetAnchoredRect(footer.gameObject, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(96f, 28f), new Vector2(720f, 24f));
+            var verTag = CreateText(_titleOverlay.transform, "VersionTag", "VER 1.4.0  //  2K · 4K HOLO TACTICAL UI", 12, new Color(0.000f, 0.898f, 1.000f, 0.72f), TextAnchor.MiddleRight, FontStyle.Bold);
+            SetAnchoredRect(verTag.gameObject, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-68f, 28f), new Vector2(360f, 24f));
 
-            // 5. Build Mode Select, Tabbed Settings (incl. 配置 API) & Compendium Modals inside TitleScreenOverlay
+            // 5. Build Mode Select & Compendium Modals inside TitleScreenOverlay;
+            //    Build SettingsModal at root canvas level so it opens seamlessly BOTH on Title Screen AND In-Game!
             BuildModeSelectModal(_titleOverlay.transform);
-            BuildSettingsModal(_titleOverlay.transform);
             BuildCompendiumModal(_titleOverlay.transform);
+            BuildSettingsModal(root);
 
             RefreshModeSelectorVisuals();
             RefreshTitleStatusTelemetry();
@@ -653,25 +661,25 @@ namespace ArknightsAutoChess
             backdropBtn.transition = Selectable.Transition.None;
             backdropBtn.onClick.AddListener(CloseModeSelectModal);
 
-            var box = CreatePanel(_modeSelectModal.transform, "ModeSelectBox", new Color(0.026f, 0.044f, 0.080f, 0.98f), 14f);
+            var box = CreatePanel(_modeSelectModal.transform, "ModeSelectBox", new Color(0.031f, 0.078f, 0.145f, 0.98f), 14f);
             SetAnchoredRect(box, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(820f, 520f));
-            AddSoftShadowSibling(box, new Color(0f, 0f, 0f, 0.78f), -10f);
-            AddGlassBorder(box, new Color(0.24f, 0.90f, 0.70f, 0.58f), 14f);
+            AddSoftShadowSibling(box, new Color(0f, 0f, 0f, 0.80f), -10f);
+            AddGlassBorder(box, new Color(0.000f, 0.898f, 1.000f, 0.62f), 14f);
             box.GetComponent<Image>().raycastTarget = true;
 
-            var topBar = CreateFlatPanel(box.transform, "TopAccent", new Color(0.18f, 0.90f, 0.68f, 1f));
+            var topBar = CreateFlatPanel(box.transform, "TopAccent", new Color(0.000f, 0.898f, 1.000f, 1f));
             topBar.GetComponent<Image>().raycastTarget = false;
             SetAnchoredRect(topBar, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(-36f, 3f));
 
             // Header
-            _modeModalTitleText = CreateText(box.transform, "HeaderTitle", "选择游戏模式", 24, new Color(0.96f, 0.86f, 0.42f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            _modeModalTitleText = CreateText(box.transform, "HeaderTitle", "选择游戏模式", 24, new Color(0.765f, 0.961f, 1.000f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(_modeModalTitleText.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(36f, -20f), new Vector2(560f, 36f));
             AddTextShadow(_modeModalTitleText);
 
             var closeBtn = CreateModalCloseButton(box.transform, "ModeModalCloseBtn", CloseModeSelectModal);
             SetAnchoredRect(closeBtn.gameObject, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-28f, -18f), new Vector2(40f, 36f));
 
-            var hDiv = CreateFlatPanel(box.transform, "HeaderDivider", new Color(0.30f, 0.79f, 1.00f, 0.24f));
+            var hDiv = CreateFlatPanel(box.transform, "HeaderDivider", new Color(0.000f, 0.898f, 1.000f, 0.28f));
             hDiv.GetComponent<Image>().raycastTarget = false;
             SetAnchoredRect(hDiv, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -66f), new Vector2(-64f, 1f));
 
@@ -680,26 +688,26 @@ namespace ArknightsAutoChess
             body.transform.SetParent(box.transform, false);
             SetAnchoredRect(body, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -6f), new Vector2(756f, 356f));
 
-            // Page 0: Root (3 compact top buttons + description panels underneath)
+            // Page 0: Root (3 compact Sci-Fi header buttons + obsidian description panels matching Stitch spec)
             var p0 = CreateModePage(body.transform, "Page0_Root");
             _modeSelectPages[0] = p0;
             CreateModeTopOptionWithDesc(
                 p0.transform, "OptPvE", "闯关模式", null,
                 "单人挑战 48 回合递进波次，自由招募干员、构筑盟约并叠加层数，抵御强敌直至通关。",
                 -254f, 236f, 84f, 210f,
-                new Color(0.05f, 0.24f, 0.21f, 0.96f), new Color(0.18f, 0.90f, 0.68f, 0.85f),
+                new Color(0.045f, 0.250f, 0.265f, 0.96f), new Color(0.294f, 0.906f, 0.820f, 0.92f),
                 () => ShowModeSelectPage(1));
             CreateModeTopOptionWithDesc(
                 p0.transform, "OptPvA", "模拟对战", null,
                 "由本地机器人或大语言模型 AI 操控对手阵容与你真人博弈，支持 1v1 单挑或 8 人循环赛。",
                 0f, 236f, 84f, 210f,
-                new Color(0.24f, 0.11f, 0.11f, 0.96f), new Color(0.96f, 0.44f, 0.38f, 0.85f),
+                new Color(0.420f, 0.030f, 0.130f, 0.96f), new Color(1.000f, 0.353f, 0.431f, 0.92f),
                 () => ShowModeSelectPage(2));
             CreateModeTopOptionWithDesc(
                 p0.transform, "OptAvA", "竞猜模式", null,
-                "全员 AI 自主发育对决，你作为场下观众押注每回合胜负与夺冠赔率，可选开启黑哨干预。",
+                "全员 AI 自主发育对决，你作为场下观众押注每回合胜负与夺冠赔率，可选开启大手系统干预战局。",
                 254f, 236f, 84f, 210f,
-                new Color(0.24f, 0.19f, 0.08f, 0.96f), new Color(0.98f, 0.78f, 0.28f, 0.85f),
+                new Color(0.025f, 0.235f, 0.360f, 0.96f), new Color(0.000f, 0.898f, 1.000f, 0.92f),
                 () =>
                 {
                     _modeDraftBlackWhistle = _pvaActiveConfig == null || _pvaActiveConfig.AllowAvAInterventions;
@@ -808,10 +816,10 @@ namespace ArknightsAutoChess
             _modeAvABwCheckBorder = AddGlassBorder(bwChk, new Color(0.24f, 0.94f, 0.72f, 0.95f), 5f);
             _modeAvABwTickText = CreateText(bwChk.transform, "Tick", "✓", 15, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             StretchFull(_modeAvABwTickText.gameObject);
-            var bwLbl = CreateText(bwToggleGo.transform, "Label", "开启黑哨系统", 15, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+            var bwLbl = CreateText(bwToggleGo.transform, "Label", "开启大手系统", 15, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(bwLbl.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(54f, 0f), new Vector2(120f, 26f));
-            var bwHint = CreateText(bwToggleGo.transform, "Hint", "勾选后可场外塞钱、加层或雷罚；取消为公平竞技", 12, new Color(0.68f, 0.82f, 0.92f), TextAnchor.MiddleLeft, FontStyle.Normal);
-            SetAnchoredRect(bwHint.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(176f, 0f), new Vector2(346f, 24f));
+            var bwHint = CreateText(bwToggleGo.transform, "Hint", "勾选后可场外塞钱、加层或雷罚并指定目标；取消为公平竞技", 12, new Color(0.68f, 0.82f, 0.92f), TextAnchor.MiddleLeft, FontStyle.Normal);
+            SetAnchoredRect(bwHint.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(176f, 0f), new Vector2(360f, 24f));
             bwBtn.onClick.AddListener(() =>
             {
                 _modeDraftBlackWhistle = !_modeDraftBlackWhistle;
@@ -819,11 +827,11 @@ namespace ArknightsAutoChess
             });
             RefreshAvABlackWhistleCheckbox();
 
-            // Page 5: 竞猜模式 - 是否开启黑哨系统？
+            // Page 5: 竞猜模式 - 是否开启大手系统？
             var p5 = CreateModePage(body.transform, "Page5_AvABlackWhistle");
             _modeSelectPages[5] = p5;
-            CreateModeOptionCard(p5.transform, "OptAvABwOn", "开启黑哨系统", null, new Vector2(-176f, 0f), new Vector2(320f, 180f), new Color(0.28f, 0.10f, 0.12f, 0.96f), new Color(0.98f, 0.44f, 0.38f, 0.88f), () => { _modeDraftTargetIsAvA = true; _modeDraftBlackWhistle = true; ShowModeSelectPage(6); });
-            CreateModeOptionCard(p5.transform, "OptAvABwOff", "关闭黑哨系统", null, new Vector2(176f, 0f), new Vector2(320f, 180f), new Color(0.05f, 0.24f, 0.21f, 0.96f), new Color(0.18f, 0.90f, 0.68f, 0.88f), () => { _modeDraftTargetIsAvA = true; _modeDraftBlackWhistle = false; ShowModeSelectPage(6); });
+            CreateModeOptionCard(p5.transform, "OptAvABwOn", "开启大手系统", null, new Vector2(-176f, 0f), new Vector2(320f, 180f), new Color(0.28f, 0.10f, 0.12f, 0.96f), new Color(0.98f, 0.44f, 0.38f, 0.88f), () => { _modeDraftTargetIsAvA = true; _modeDraftBlackWhistle = true; ShowModeSelectPage(6); });
+            CreateModeOptionCard(p5.transform, "OptAvABwOff", "关闭大手系统", null, new Vector2(176f, 0f), new Vector2(320f, 180f), new Color(0.05f, 0.24f, 0.21f, 0.96f), new Color(0.18f, 0.90f, 0.68f, 0.88f), () => { _modeDraftTargetIsAvA = true; _modeDraftBlackWhistle = false; ShowModeSelectPage(6); });
 
             // Page 6: 选择参赛 AI (check/uncheck + per-AI 调整 + launch)
             var p6 = CreateModePage(body.transform, "Page6_AiPicker");
@@ -923,11 +931,11 @@ namespace ArknightsAutoChess
 
             btn.onClick.AddListener(() => onClick?.Invoke());
 
-            var descBox = CreatePanel(parent, name + "_Desc", new Color(0.030f, 0.050f, 0.092f, 0.90f), 10f);
+            var descBox = CreatePanel(parent, name + "_Desc", new Color(0.067f, 0.110f, 0.176f, 0.92f), 10f);
             SetAnchoredRect(descBox, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(centerX, -10f - btnHeight - 12f), new Vector2(width, descHeight));
-            AddGlassBorder(descBox, new Color(border.r, border.g, border.b, 0.30f), 10f);
+            AddGlassBorder(descBox, new Color(border.r, border.g, border.b, 0.42f), 10f);
 
-            var descTxt = CreateText(descBox.transform, "Text", description, 14, new Color(0.80f, 0.89f, 0.96f), TextAnchor.UpperLeft, FontStyle.Normal);
+            var descTxt = CreateText(descBox.transform, "Text", description, 14, new Color(0.847f, 0.890f, 0.984f), TextAnchor.UpperLeft, FontStyle.Normal);
             descTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
             descTxt.lineSpacing = 1.42f;
             StretchFull(descTxt.gameObject);
@@ -960,7 +968,7 @@ namespace ArknightsAutoChess
         private void RefreshTitleStatusTelemetry()
         {
             if (_titleStatusBadgeText == null) return;
-            string dispStr = _lastKnownBorderless ? "无边框全屏" : ResPresetLabels[Mathf.Clamp(_lastKnownResPreset, 0, 2)].Replace(" ", "");
+            string dispStr = _lastKnownBorderless ? "无边框全屏" : ResPresetLabels[Mathf.Clamp(_lastKnownResPreset, 0, ResPresetLabels.Length - 1)].Replace(" ", "");
             string audStr = _lastKnownMuted ? "已静音" : $"音量 {Mathf.RoundToInt(_lastKnownMasterVol * 100f)}%";
             _titleStatusBadgeText.text = $"{dispStr}  ·  {audStr}";
         }
@@ -974,18 +982,18 @@ namespace ArknightsAutoChess
             backdropBtn.transition = Selectable.Transition.None;
             backdropBtn.onClick.AddListener(CloseSettingsModal);
 
-            var box = CreatePanel(_settingsModal.transform, "SettingsBox", new Color(0.028f, 0.046f, 0.082f, 0.98f), 14f);
+            var box = CreatePanel(_settingsModal.transform, "SettingsBox", new Color(0.031f, 0.078f, 0.145f, 0.98f), 14f);
             SetAnchoredRect(box, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(980f, 704f));
             AddSoftShadowSibling(box, new Color(0f, 0f, 0f, 0.76f), -10f);
-            AddGlassBorder(box, new Color(0.30f, 0.79f, 1.00f, 0.56f), 14f);
+            AddGlassBorder(box, new Color(0.000f, 0.898f, 1.000f, 0.58f), 14f);
             box.GetComponent<Image>().raycastTarget = true;
 
-            var topBar = CreateFlatPanel(box.transform, "TopAccent", new Color(0.18f, 0.90f, 0.68f, 1f));
+            var topBar = CreateFlatPanel(box.transform, "TopAccent", new Color(0.000f, 0.898f, 1.000f, 1f));
             topBar.GetComponent<Image>().raycastTarget = false;
             SetAnchoredRect(topBar, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(-36f, 3f));
 
             // Header with Tabs: 基础设置 | 配置 API
-            var hTitle = CreateText(box.transform, "HeaderTitle", "系统设置  //  SETTINGS", 24, new Color(0.96f, 0.86f, 0.42f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            var hTitle = CreateText(box.transform, "HeaderTitle", "系统设置  //  SETTINGS", 24, new Color(0.765f, 0.961f, 1.000f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(hTitle.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(32f, -18f), new Vector2(320f, 38f));
             AddTextShadow(hTitle);
 
@@ -1000,7 +1008,7 @@ namespace ArknightsAutoChess
             var closeBtn = CreateModalCloseButton(box.transform, "SettingsCloseBtn", CloseSettingsModal);
             SetAnchoredRect(closeBtn.gameObject, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-28f, -18f), new Vector2(40f, 36f));
 
-            var hDiv = CreateFlatPanel(box.transform, "HeaderDivider", new Color(0.30f, 0.79f, 1.00f, 0.24f));
+            var hDiv = CreateFlatPanel(box.transform, "HeaderDivider", new Color(0.000f, 0.898f, 1.000f, 0.28f));
             hDiv.GetComponent<Image>().raycastTarget = false;
             SetAnchoredRect(hDiv, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -66f), new Vector2(-56f, 1f));
 
@@ -1009,9 +1017,9 @@ namespace ArknightsAutoChess
             _settingsGeneralPage.transform.SetParent(box.transform, false);
             SetAnchoredRect(_settingsGeneralPage, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, -68f));
 
-            // Section 1: 画面显示 (y = -18, height = 148)
+            // Section 1: 画面显示 (y = -18, height = 148) — supports 720p / 900p / 1080p / 2K / 4K
             var dispCard = CreateSettingsSectionCard(_settingsGeneralPage.transform, "DisplayCard", "画面显示", new Vector2(0f, -18f), new Vector2(924f, 148f));
-            var dispRow1Lbl = CreateText(dispCard.transform, "ModeLbl", "显示模式", 16, new Color(0.86f, 0.93f, 0.99f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            var dispRow1Lbl = CreateText(dispCard.transform, "ModeLbl", "显示模式", 16, new Color(0.847f, 0.890f, 0.984f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(dispRow1Lbl.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -48f), new Vector2(140f, 34f));
 
             _setModeBorderlessBtn = CreateSegmentedButton(dispCard.transform, "ModeBorderlessBtn", "无边框全屏", new Vector2(184f, -48f), new Vector2(204f, 36f), out _setModeBorderlessBg, out _setModeBorderlessBorder, out _setModeBorderlessText);
@@ -1019,17 +1027,22 @@ namespace ArknightsAutoChess
             _setModeWindowBtn = CreateSegmentedButton(dispCard.transform, "ModeWindowBtn", "16:9 窗口", new Vector2(404f, -48f), new Vector2(204f, 36f), out _setModeWindowBg, out _setModeWindowBorder, out _setModeWindowText);
             _setModeWindowBtn.onClick.AddListener(() => OnSetDisplayMode?.Invoke(false));
 
-            var dispRow2Lbl = CreateText(dispCard.transform, "ResLbl", "窗口分辨率", 16, new Color(0.86f, 0.93f, 0.99f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            var resHint = CreateText(dispCard.transform, "ResHint", "支持 2K / 4K 原生缩放，无边框自动满屏", 12, new Color(0.54f, 0.78f, 0.92f), TextAnchor.MiddleLeft, FontStyle.Normal);
+            SetAnchoredRect(resHint.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(624f, -48f), new Vector2(280f, 36f));
+
+            var dispRow2Lbl = CreateText(dispCard.transform, "ResLbl", "窗口分辨率", 16, new Color(0.847f, 0.890f, 0.984f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(dispRow2Lbl.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -96f), new Vector2(140f, 34f));
 
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < ResPresetLabels.Length; i++)
             {
                 int idx = i;
-                var rb = CreateSegmentedButton(dispCard.transform, $"ResPresetBtn_{i}", ResPresetLabels[i], new Vector2(184f + i * 144f, -96f), new Vector2(134f, 36f), out _setResBgs[i], out _setResBorders[i], out _setResTexts[i]);
+                var rb = CreateSegmentedButton(dispCard.transform, $"ResPresetBtn_{i}", ResPresetLabels[i], new Vector2(184f + i * 144f, -96f), new Vector2(136f, 36f), out _setResBgs[i], out _setResBorders[i], out _setResTexts[i]);
+                _setResTexts[i].fontSize = 13;
+                _setResTexts[i].resizeTextForBestFit = true;
+                _setResTexts[i].resizeTextMinSize = 10;
+                _setResTexts[i].resizeTextMaxSize = 13;
                 rb.onClick.AddListener(() => OnSetWindowResPreset?.Invoke(idx));
             }
-            var resHint = CreateText(dispCard.transform, "ResHint", "窗口模式生效", 12, new Color(0.56f, 0.70f, 0.84f), TextAnchor.MiddleLeft, FontStyle.Normal);
-            SetAnchoredRect(resHint.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(624f, -96f), new Vector2(170f, 36f));
 
             // Section 2: 音频控制 (y = -184, height = 182)
             var audCard = CreateSettingsSectionCard(_settingsGeneralPage.transform, "AudioCard", "音频控制", new Vector2(0f, -184f), new Vector2(924f, 182f));
@@ -1076,32 +1089,64 @@ namespace ArknightsAutoChess
             SetAnchoredRect(hkLbl.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -96f), new Vector2(120f, 34f));
             var hkBody = CreateText(
                 gpCard.transform, "HotkeysBody",
-                "<b>D</b> 刷新商店   ·   <b>S</b> 冻结商店   ·   <b>G</b> 购买经验升本   ·   <b>C</b> 开始战斗\n<b>M</b> 静音切换   ·   <b>F11</b> 全屏切换   ·   <b>ESC</b> 返回主界面",
+                "<b>D</b> 刷新商店   ·   <b>S</b> 冻结商店   ·   <b>G</b> 购买经验升本   ·   <b>C</b> 开始战斗\n<b>M</b> 静音切换   ·   <b>F11</b> 全屏切换   ·   <b>ESC</b> 打开 / 关闭设置",
                 14, new Color(0.80f, 0.90f, 0.96f), TextAnchor.MiddleLeft, FontStyle.Normal);
             hkBody.supportRichText = true;
             hkBody.lineSpacing = 1.32f;
             SetAnchoredRect(hkBody.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(162f, -88f), new Vector2(720f, 52f));
 
-            // General Tab Footer
+            // General Tab Footer: 恢复默认 | 返回主界面 (局内显示) | 退出游戏 | 完成
             var resetBtn = CreateTacticalButton(
                 _settingsGeneralPage.transform, "SettingsResetBtn",
                 new Color(0.08f, 0.14f, 0.24f, 0.94f),
-                new Color(0.42f, 0.68f, 0.90f, 0.50f),
+                new Color(0.42f, 0.68f, 0.90f, 0.42f),
                 new Color(0.48f, 0.78f, 1.00f, 1f),
-                9f, out _, out _, out _);
-            SetAnchoredRect(resetBtn.gameObject, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(28f, 20f), new Vector2(168f, 44f));
-            var resetLbl = CreateText(resetBtn.transform, "Label", "恢复默认", 16, new Color(0.88f, 0.95f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold);
+                12f, out _, out _, out _);
+            SetAnchoredRect(resetBtn.gameObject, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(28f, 20f), new Vector2(138f, 44f));
+            var resetLbl = CreateText(resetBtn.transform, "Label", "恢复默认", 15, new Color(0.88f, 0.95f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold);
             StretchFull(resetLbl.gameObject);
             resetBtn.onClick.AddListener(() => OnResetSettings?.Invoke());
 
+            var retTitleBtn = CreateTacticalButton(
+                _settingsGeneralPage.transform, "SettingsReturnTitleBtn",
+                new Color(0.08f, 0.22f, 0.36f, 0.96f),
+                new Color(0.24f, 0.80f, 1.00f, 0.52f),
+                new Color(0.32f, 0.88f, 1.00f, 1f),
+                12f, out _, out _, out _);
+            _settingsReturnTitleBtnObj = retTitleBtn.gameObject;
+            SetAnchoredRect(retTitleBtn.gameObject, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(182f, 20f), new Vector2(160f, 44f));
+            var retLbl = CreateText(retTitleBtn.transform, "Label", "返回主界面", 15, new Color(0.90f, 0.97f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            StretchFull(retLbl.gameObject);
+            retTitleBtn.onClick.AddListener(() =>
+            {
+                CloseSettingsModal();
+                OnReturnToTitle?.Invoke();
+            });
+
+            var exitAppBtn = CreateTacticalButton(
+                _settingsGeneralPage.transform, "SettingsExitAppBtn",
+                new Color(0.36f, 0.08f, 0.14f, 0.96f),
+                new Color(1.00f, 0.36f, 0.44f, 0.58f),
+                new Color(1.00f, 0.44f, 0.50f, 1f),
+                12f, out _, out _, out _);
+            _settingsExitBtnRect = exitAppBtn.GetComponent<RectTransform>();
+            SetAnchoredRect(exitAppBtn.gameObject, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(358f, 20f), new Vector2(148f, 44f));
+            var exitAppLbl = CreateText(exitAppBtn.transform, "Label", "退出游戏", 15, new Color(1.00f, 0.82f, 0.84f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            StretchFull(exitAppLbl.gameObject);
+            exitAppBtn.onClick.AddListener(() =>
+            {
+                CloseSettingsModal();
+                OnExitApplication?.Invoke();
+            });
+
             var doneBtn = CreateTacticalButton(
                 _settingsGeneralPage.transform, "SettingsDoneBtn",
-                new Color(0.05f, 0.36f, 0.29f, 0.97f),
-                new Color(0.24f, 0.92f, 0.72f, 0.86f),
-                new Color(0.32f, 1.00f, 0.82f, 1f),
-                9f, out _, out _, out _);
-            SetAnchoredRect(doneBtn.gameObject, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-28f, 20f), new Vector2(180f, 44f));
-            var doneLbl = CreateText(doneBtn.transform, "Label", "完 成", 18, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+                new Color(0.05f, 0.40f, 0.36f, 0.97f),
+                new Color(0.24f, 0.92f, 0.78f, 0.72f),
+                new Color(0.32f, 1.00f, 0.84f, 1f),
+                12f, out _, out _, out _);
+            SetAnchoredRect(doneBtn.gameObject, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-28f, 20f), new Vector2(168f, 44f));
+            var doneLbl = CreateText(doneBtn.transform, "Label", "完 成", 17, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             StretchFull(doneLbl.gameObject);
             doneBtn.onClick.AddListener(CloseSettingsModal);
 
@@ -1118,29 +1163,30 @@ namespace ArknightsAutoChess
 
         private GameObject CreateSettingsSectionCard(Transform parent, string name, string sectionTitle, Vector2 pos, Vector2 size)
         {
-            var card = CreatePanel(parent, name, new Color(0.042f, 0.068f, 0.118f, 0.86f), 10f);
+            var card = CreatePanel(parent, name, new Color(0.067f, 0.110f, 0.176f, 0.92f), 10f);
             SetAnchoredRect(card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), pos, size);
-            AddGlassBorder(card, new Color(0.36f, 0.62f, 0.86f, 0.28f), 10f);
+            AddGlassBorder(card, new Color(0.000f, 0.898f, 1.000f, 0.30f), 10f);
 
-            var acc = CreateFlatPanel(card.transform, "SecAccent", new Color(0.18f, 0.90f, 0.68f, 0.92f));
+            var acc = CreateFlatPanel(card.transform, "SecAccent", new Color(0.000f, 0.898f, 1.000f, 0.95f));
             acc.GetComponent<Image>().raycastTarget = false;
             SetAnchoredRect(acc, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -15f), new Vector2(4f, 16f));
 
-            var ttl = CreateText(card.transform, "SecTitle", sectionTitle, 15, new Color(0.46f, 0.90f, 0.80f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            var ttl = CreateText(card.transform, "SecTitle", sectionTitle, 15, new Color(0.765f, 0.961f, 1.000f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(ttl.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -12f), new Vector2(240f, 22f));
             return card;
         }
 
         private Button CreateSegmentedButton(Transform parent, string name, string label, Vector2 pos, Vector2 size, out Image bgImg, out Image borderImg, out Text labelText)
         {
-            var go = CreatePanel(parent, name, new Color(0.06f, 0.11f, 0.19f, 0.92f), 7f);
+            var go = CreatePanel(parent, name, new Color(0.06f, 0.14f, 0.24f, 0.36f), 14f);
             SetAnchoredRect(go, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), pos, size);
             bgImg = go.GetComponent<Image>();
-            borderImg = AddGlassBorder(go, new Color(0.42f, 0.62f, 0.82f, 0.36f), 7f);
+            borderImg = AddGlassBorder(go, new Color(0f, 0f, 0f, 0f), 14f);
             var btn = go.AddComponent<Button>();
             btn.targetGraphic = bgImg;
             ApplyButtonStyle(btn);
-            labelText = CreateText(go.transform, "Label", label, 14, new Color(0.80f, 0.88f, 0.96f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            go.AddComponent<UiHoverLift>().HoverScale = 1.03f;
+            labelText = CreateText(go.transform, "Label", label, 14, new Color(0.84f, 0.92f, 0.98f), TextAnchor.MiddleCenter, FontStyle.Bold);
             StretchFull(labelText.gameObject);
             return btn;
         }
@@ -1201,13 +1247,13 @@ namespace ArknightsAutoChess
 
         private void RefreshSettingsControls()
         {
-            StyleSegment(_setModeBorderlessBg, _setModeBorderlessBorder, _setModeBorderlessText, _lastKnownBorderless, new Color(0.18f, 0.90f, 0.68f));
-            StyleSegment(_setModeWindowBg, _setModeWindowBorder, _setModeWindowText, !_lastKnownBorderless, new Color(0.32f, 0.80f, 1.00f));
+            StyleSegment(_setModeBorderlessBg, _setModeBorderlessBorder, _setModeBorderlessText, _lastKnownBorderless, new Color(0.294f, 0.906f, 0.820f));
+            StyleSegment(_setModeWindowBg, _setModeWindowBorder, _setModeWindowText, !_lastKnownBorderless, new Color(0.000f, 0.898f, 1.000f));
 
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < _setResBgs.Length; i++)
             {
                 bool active = i == _lastKnownResPreset;
-                StyleSegment(_setResBgs[i], _setResBorders[i], _setResTexts[i], active, new Color(0.32f, 0.80f, 1.00f));
+                StyleSegment(_setResBgs[i], _setResBorders[i], _setResTexts[i], active, new Color(0.000f, 0.898f, 1.000f));
             }
 
             if (_setMuteText != null)
@@ -1239,18 +1285,18 @@ namespace ArknightsAutoChess
             if (bg != null)
             {
                 bg.color = active
-                    ? new Color(accent.r * 0.24f, accent.g * 0.26f, accent.b * 0.28f, 0.98f)
-                    : new Color(0.055f, 0.095f, 0.165f, 0.90f);
+                    ? new Color(accent.r * 0.40f, accent.g * 0.46f, accent.b * 0.52f, 0.96f)
+                    : new Color(0.075f, 0.145f, 0.238f, 0.92f);
             }
             if (border != null)
             {
                 border.color = active
-                    ? new Color(accent.r, accent.g, accent.b, 0.90f)
-                    : new Color(0.42f, 0.62f, 0.82f, 0.28f);
+                    ? new Color(accent.r, accent.g, accent.b, 0.36f)
+                    : new Color(0f, 0f, 0f, 0f);
             }
             if (txt != null)
             {
-                txt.color = active ? Color.white : new Color(0.70f, 0.80f, 0.90f);
+                txt.color = active ? Color.white : new Color(0.80f, 0.88f, 0.96f);
             }
         }
 

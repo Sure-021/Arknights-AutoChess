@@ -84,6 +84,8 @@ namespace ArknightsAutoChess
             public CanvasGroup BubbleGroup;
             public Text TalkText;
             public float BubbleHideTimer;
+            public float BubbleOpenElapsed;
+            public float BubbleCursorPhase;
             public GameObject TraitsPanelRoot;
             public Transform TraitsGridRoot;
             public readonly List<GameObject> TraitOrbItems = new List<GameObject>();
@@ -117,10 +119,13 @@ namespace ArknightsAutoChess
         private Text _avaPickRedText;
         private Image _avaPickPassBg, _avaPickPassBorder;
         private Text _avaPickPassText;
-        private int _avaRoundStakePreset = 100;
+        private int _avaRoundStakePreset = 100; // 50, 100, 200, -1(half), -2(all), -3(custom)
         private readonly Image[] _avaStakeBgs = new Image[5];
         private readonly Image[] _avaStakeBorders = new Image[5];
         private readonly Text[] _avaStakeTexts = new Text[5];
+        private InputField _avaCustomStakeInput;
+        private Image _avaCustomStakeBg;
+        private Image _avaCustomStakeBorder;
         private Text _avaRoundBetStatusText;
 
         private Text _avaIntervHeaderText;
@@ -132,6 +137,11 @@ namespace ArknightsAutoChess
         private Image _avaSupRedBg, _avaSupRedBorder;
         private Text _avaSupRedText;
         private readonly Button[] _avaIntervBtns = new Button[6];
+        private readonly Image[] _avaIntervBorders = new Image[6];
+        private string _avaPendingIntervId = "";
+        private bool _avaLastAllowBigHand = true;
+        private bool _avaLastIsCombat;
+        private int _avaLastIntervRemain = AvAMatchManager.MaxInterventionsPerRound;
         private readonly string[] _avaIntervIds =
         {
             AvAMatchManager.IntervStimMoney,
@@ -140,6 +150,10 @@ namespace ArknightsAutoChess
             AvAMatchManager.IntervTaxAudit,
             AvAMatchManager.IntervLightning,
             AvAMatchManager.IntervFrostWave
+        };
+        private static readonly string[] AvAIntervShortNames =
+        {
+            "偷偷塞钱", "紧急加层", "战地兴奋剂", "税务稽查", "大手雷罚", "场地寒潮"
         };
         private int _avaCachedSupportSide;
         private int _avaCachedChips = AvAMatchManager.StartingChips;
@@ -419,8 +433,6 @@ namespace ArknightsAutoChess
             RefreshAvASideCard(1, rightName, red, isCombat);
             if (_avaPickBlueText != null) _avaPickBlueText.text = $"押 {leftName}";
             if (_avaPickRedText != null) _avaPickRedText.text = $"押 {rightName}";
-            if (_avaSupBlueText != null) _avaSupBlueText.text = $"支持 {leftName}";
-            if (_avaSupRedText != null) _avaSupRedText.text = $"支持 {rightName}";
 
             // Bankroll Panel
             if (_avaChipsText != null) _avaChipsText.text = $"{match.Chips}";
@@ -454,55 +466,35 @@ namespace ArknightsAutoChess
             StyleSegment(_avaPickRedBg, _avaPickRedBorder, _avaPickRedText, match.RoundBetSide == 1, new Color(0.98f, 0.40f, 0.36f));
             StyleSegment(_avaPickPassBg, _avaPickPassBorder, _avaPickPassText, match.RoundBetSide < 0, new Color(0.62f, 0.72f, 0.84f));
 
-            int[] stakeVals = { 50, 100, 200, -1, -2 };
-            for (int i = 0; i < 5; i++)
-                StyleSegment(_avaStakeBgs[i], _avaStakeBorders[i], _avaStakeTexts[i], _avaRoundStakePreset == stakeVals[i], new Color(0.98f, 0.78f, 0.28f));
+            RefreshStakePresetHighlight();
 
-            bool allowBlackWhistle = cfg == null || cfg.AllowAvAInterventions;
+            bool allowBigHand = cfg == null || cfg.AllowAvAInterventions;
+            _avaLastAllowBigHand = allowBigHand;
+            _avaLastIsCombat = isCombat;
             if (_avaRoundBetStatusText != null)
             {
                 if (match.RoundBetSide == 0)
                     _avaRoundBetStatusText.text = $"本回合已押 {leftName} {match.RoundBetStake}（赔率 {match.RoundBetOdds:0.00}x，赢可得 {Mathf.RoundToInt(match.RoundBetStake * match.RoundBetOdds)}）";
                 else if (match.RoundBetSide == 1)
                     _avaRoundBetStatusText.text = $"本回合已押 {rightName} {match.RoundBetStake}（赔率 {match.RoundBetOdds:0.00}x，赢可得 {Mathf.RoundToInt(match.RoundBetStake * match.RoundBetOdds)}）";
-                else if (!allowBlackWhistle)
-                    _avaRoundBetStatusText.text = isCombat ? "本回合观望中，静待胜负揭晓" : "点击上方押注按钮下注（公平无黑哨模式）";
+                else if (isCombat)
+                    _avaRoundBetStatusText.text = "本回合观望中，静待胜负揭晓";
                 else
-                    _avaRoundBetStatusText.text = isCombat ? "本回合观望中，静待胜负揭晓" : "点击上方押注按钮下注，也可随时干预战局";
+                    _avaRoundBetStatusText.text = $"当前筹码档位：{GetStakePresetDisplayText()}  ·  点击上方押注按钮下注";
             }
 
-            // Intervention Panel
+            // Big Hand Panel (大手系统: Step 1 pick effect -> Step 2 pick target AI!)
             int rem = Mathf.Max(0, AvAMatchManager.MaxInterventionsPerRound - match.InterventionsThisRound);
+            _avaLastIntervRemain = rem;
             if (_avaIntervHeaderText != null)
-                _avaIntervHeaderText.text = allowBlackWhistle ? "场外应援 & 黑哨干预台" : "黑哨系统（已关闭）";
-            if (_avaIntervRemainText != null)
+                _avaIntervHeaderText.text = allowBigHand ? "大手系统" : "大手系统（已关闭）";
+
+            // Auto-cancel pending selection if it became unavailable (phase changed, chips spent, or 0 remaining)
+            if (!string.IsNullOrEmpty(_avaPendingIntervId))
             {
-                if (!allowBlackWhistle)
-                {
-                    _avaIntervRemainText.text = "本局已关闭黑哨系统（公平竞技）";
-                    _avaIntervRemainText.color = new Color(0.56f, 0.78f, 0.86f);
-                }
-                else
-                {
-                    _avaIntervRemainText.text = $"本回合剩余干预：{rem}/{AvAMatchManager.MaxInterventionsPerRound}";
-                    _avaIntervRemainText.color = new Color(0.98f, 0.82f, 0.42f);
-                }
-            }
-            StyleSegment(_avaSupBlueBg, _avaSupBlueBorder, _avaSupBlueText, match.SupportTargetSide == 0, new Color(0.24f, 0.80f, 1.00f));
-            StyleSegment(_avaSupRedBg, _avaSupRedBorder, _avaSupRedText, match.SupportTargetSide == 1, new Color(0.98f, 0.40f, 0.36f));
-            if (_avaSupBlueBtn != null)
-            {
-                _avaSupBlueBtn.interactable = allowBlackWhistle;
-                var cgB = _avaSupBlueBtn.GetComponent<CanvasGroup>();
-                if (cgB == null) cgB = _avaSupBlueBtn.gameObject.AddComponent<CanvasGroup>();
-                cgB.alpha = allowBlackWhistle ? 1f : 0.35f;
-            }
-            if (_avaSupRedBtn != null)
-            {
-                _avaSupRedBtn.interactable = allowBlackWhistle;
-                var cgR = _avaSupRedBtn.GetComponent<CanvasGroup>();
-                if (cgR == null) cgR = _avaSupRedBtn.gameObject.AddComponent<CanvasGroup>();
-                cgR.alpha = allowBlackWhistle ? 1f : 0.35f;
+                int pCost = AvAMatchManager.GetInterventionCost(_avaPendingIntervId);
+                bool stillUsable = allowBigHand && rem > 0 && match.Chips >= pCost && AvAMatchManager.IsInterventionAvailableInPhase(_avaPendingIntervId, isCombat);
+                if (!stillUsable) _avaPendingIntervId = "";
             }
 
             for (int i = 0; i < 6; i++)
@@ -511,12 +503,13 @@ namespace ArknightsAutoChess
                 if (btn == null) continue;
                 string id = _avaIntervIds[i];
                 int cost = AvAMatchManager.GetInterventionCost(id);
-                bool canUse = allowBlackWhistle && rem > 0 && match.Chips >= cost && AvAMatchManager.IsInterventionAvailableInPhase(id, isCombat);
+                bool canUse = allowBigHand && rem > 0 && match.Chips >= cost && AvAMatchManager.IsInterventionAvailableInPhase(id, isCombat);
                 btn.interactable = canUse;
                 var cg = btn.GetComponent<CanvasGroup>();
                 if (cg == null) cg = btn.gameObject.AddComponent<CanvasGroup>();
-                cg.alpha = allowBlackWhistle ? (canUse ? 1f : 0.45f) : 0.25f;
+                cg.alpha = allowBigHand ? (canUse ? 1f : 0.42f) : 0.25f;
             }
+            RefreshBigHandSelectionVisuals();
 
             if (_avaFpActive)
             {
@@ -589,8 +582,13 @@ namespace ArknightsAutoChess
                 if (!string.IsNullOrEmpty(incoming))
                 {
                     w.BubbleHideTimer = AvABubbleVisibleDuration;
-                    if (w.BubbleRoot != null) w.BubbleRoot.SetActive(true);
-                    if (w.BubbleGroup != null) w.BubbleGroup.alpha = 1f;
+                    w.BubbleOpenElapsed = 0f;
+                    if (w.BubbleRoot != null)
+                    {
+                        w.BubbleRoot.SetActive(true);
+                        w.BubbleRoot.transform.localScale = new Vector3(0.25f, 0.72f, 1f);
+                    }
+                    if (w.BubbleGroup != null) w.BubbleGroup.alpha = 0f;
                 }
                 else
                 {
@@ -634,32 +632,57 @@ namespace ArknightsAutoChess
                     w.DmgFloat.color = new Color(1f, 0.78f, 0.26f, a);
                     if (w.FloatTimer <= 0f) w.DmgFloat.gameObject.SetActive(false);
                 }
-                if (w.TalkText != null && w.ShownChars < w.FullTalk.Length)
+                if (w.TalkText != null && !string.IsNullOrEmpty(w.FullTalk))
                 {
-                    w.TypeAccum += dt * 36f;
-                    int add = Mathf.FloorToInt(w.TypeAccum);
-                    if (add > 0)
+                    if (w.ShownChars < w.FullTalk.Length)
                     {
-                        w.TypeAccum -= add;
-                        w.ShownChars = Mathf.Min(w.FullTalk.Length, w.ShownChars + add);
-                        w.TalkText.text = w.FullTalk.Substring(0, w.ShownChars);
+                        w.TypeAccum += dt * 32f;
+                        int add = Mathf.FloorToInt(w.TypeAccum);
+                        if (add > 0)
+                        {
+                            w.TypeAccum -= add;
+                            w.ShownChars = Mathf.Min(w.FullTalk.Length, w.ShownChars + add);
+                        }
+                        w.BubbleCursorPhase += dt * 8f;
+                        bool showCaret = Mathf.Sin(w.BubbleCursorPhase) >= 0f;
+                        string caret = showCaret ? "<color=#00E5FF>▌</color>" : "";
+                        w.TalkText.text = w.FullTalk.Substring(0, w.ShownChars) + caret;
+                    }
+                    else if (w.TalkText.text != w.FullTalk)
+                    {
+                        w.TalkText.text = w.FullTalk;
                     }
                 }
                 if (w.BubbleRoot != null && w.BubbleRoot.activeSelf)
                 {
+                    w.BubbleOpenElapsed += dt;
                     w.BubbleHideTimer -= dt;
                     if (w.BubbleHideTimer <= 0f)
                     {
                         w.BubbleRoot.SetActive(false);
+                        w.BubbleRoot.transform.localScale = Vector3.one;
                         if (w.BubbleGroup != null) w.BubbleGroup.alpha = 0f;
                     }
-                    else if (w.BubbleHideTimer < AvABubbleFadeDuration && w.BubbleGroup != null)
+                    else if (w.BubbleOpenElapsed < 0.22f)
                     {
-                        w.BubbleGroup.alpha = Mathf.Clamp01(w.BubbleHideTimer / AvABubbleFadeDuration);
+                        // Anchor-pivoted spring unfold (Stitch SPEC-09: 220ms OutBack)
+                        float u = w.BubbleOpenElapsed / 0.22f;
+                        float sx = Mathf.LerpUnclamped(0.25f, 1f, EaseOutBack(u, 1.25f));
+                        float sy = Mathf.LerpUnclamped(0.72f, 1f, EaseOutCubic(u));
+                        w.BubbleRoot.transform.localScale = new Vector3(sx, sy, 1f);
+                        if (w.BubbleGroup != null) w.BubbleGroup.alpha = EaseOutCubic(u);
                     }
-                    else if (w.BubbleGroup != null)
+                    else if (w.BubbleHideTimer < 0.22f)
                     {
-                        w.BubbleGroup.alpha = 1f;
+                        // Horizontal scan-dissolve fade-out (Stitch SPEC-09: 160-220ms)
+                        float u = Mathf.Clamp01(w.BubbleHideTimer / 0.22f);
+                        w.BubbleRoot.transform.localScale = new Vector3(Mathf.Lerp(0.84f, 1f, u), Mathf.Lerp(0.92f, 1f, u), 1f);
+                        if (w.BubbleGroup != null) w.BubbleGroup.alpha = u;
+                    }
+                    else
+                    {
+                        w.BubbleRoot.transform.localScale = Vector3.one;
+                        if (w.BubbleGroup != null) w.BubbleGroup.alpha = 1f;
                     }
                 }
                 if (w.StatusDot != null && w.StatusText != null && (w.StatusText.text.Contains("思考") || w.StatusText.text.Contains("追搜")))
@@ -694,20 +717,21 @@ namespace ArknightsAutoChess
         {
             var w = new AvASideWidgets();
             _avaSideWidgets[side] = w;
-            Color accent = isLeft ? new Color(0.24f, 0.80f, 1.00f) : new Color(0.98f, 0.38f, 0.36f);
+            Color accent = isLeft ? new Color(0.000f, 0.898f, 1.000f) : new Color(1.000f, 0.353f, 0.431f);
             float xOff = isLeft ? 16f : -16f;
             Vector2 anc = new Vector2(isLeft ? 0f : 1f, 1f);
 
-            var card = CreatePanel(parent, isLeft ? "AvABlueCard" : "AvARedCard", new Color(0.030f, 0.048f, 0.082f, 0.86f), 10f);
+            // Crisp framed dark sci-fi AI side telemetry card with subtle team accent rim
+            var card = CreatePanel(parent, isLeft ? "AvABlueCard" : "AvARedCard", new Color(0.016f, 0.040f, 0.082f, 0.88f), 16f);
             w.CardRoot = card;
-            SetAnchoredRect(card, anc, anc, anc, new Vector2(xOff, -68f), new Vector2(316f, 116f));
-            AddGlassBorder(card, new Color(accent.r, accent.g, accent.b, 0.52f), 10f);
+            SetAnchoredRect(card, anc, anc, anc, new Vector2(xOff, -68f), new Vector2(316f, 118f));
+            AddGlassBorder(card, new Color(accent.r, accent.g, accent.b, 0.42f), 16f);
             var cardBtn = card.AddComponent<Button>();
             cardBtn.transition = Selectable.Transition.None;
             int capSide = side;
             cardBtn.onClick.AddListener(() => OpenAvAFirstPerson(capSide));
-            var accBar = CreateFlatPanel(card.transform, "TopAccent", accent);
-            SetAnchoredRect(accBar, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(-24f, 2f));
+            var accBar = CreateFlatPanel(card.transform, "TopAccent", new Color(accent.r, accent.g, accent.b, 0.88f));
+            SetAnchoredRect(accBar, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(-36f, 3f));
 
             w.NameText = CreateText(card.transform, "Name", isLeft ? "AI 01" : "AI 02", 14, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
             w.NameText.resizeTextForBestFit = true;
@@ -715,6 +739,7 @@ namespace ArknightsAutoChess
             w.NameText.resizeTextMaxSize = 14;
             w.NameText.horizontalOverflow = HorizontalWrapMode.Overflow;
             SetAnchoredRect(w.NameText.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -10f), new Vector2(198f, 22f));
+            AddTextShadow(w.NameText);
 
             var pill = CreatePanel(card.transform, "StatusPill", new Color(0.05f, 0.09f, 0.16f, 0.90f), 6f);
             SetAnchoredRect(pill, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-10f, -10f), new Vector2(92f, 22f));
@@ -728,10 +753,12 @@ namespace ArknightsAutoChess
             w.StatusText = CreateText(pill.transform, "Status", "待命", 11, new Color(0.88f, 0.94f, 1f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(w.StatusText.gameObject, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(9f, 0f), new Vector2(-20f, 0f));
 
-            var hpLbl = CreateText(card.transform, "HpLbl", "生命", 12, new Color(0.80f, 0.88f, 0.96f), TextAnchor.MiddleLeft, FontStyle.Normal);
+            var hpLbl = CreateText(card.transform, "HpLbl", "生命", 12, new Color(0.84f, 0.92f, 0.98f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(hpLbl.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -36f), new Vector2(68f, 20f));
+            AddTextShadow(hpLbl);
             w.HpText = CreateText(card.transform, "HpVal", "100", 17, accent, TextAnchor.MiddleRight, FontStyle.Bold);
             SetAnchoredRect(w.HpText.gameObject, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -35f), new Vector2(60f, 22f));
+            AddTextShadow(w.HpText);
             w.DmgFloat = CreateText(card.transform, "DmgFloat", "-10", 17, new Color(1f, 0.78f, 0.26f), TextAnchor.MiddleRight, FontStyle.Bold);
             SetAnchoredRect(w.DmgFloat.gameObject, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-64f, -34f), new Vector2(60f, 22f));
             AddTextShadow(w.DmgFloat);
@@ -746,21 +773,22 @@ namespace ArknightsAutoChess
             var frt = fill.AddComponent<RectTransform>(); frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one; frt.offsetMin = Vector2.zero; frt.offsetMax = Vector2.zero;
             w.HpFill = fill.AddComponent<Image>(); w.HpFill.sprite = _roundSprite; w.HpFill.type = Image.Type.Sliced; w.HpFill.color = accent;
 
-            w.EconText = CreateText(card.transform, "Econ", "Lv.1  ·  金 1  ·  阵 0/1  ·  备 0/9", 12, new Color(0.88f, 0.94f, 1f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            w.EconText = CreateText(card.transform, "Econ", "Lv.1  ·  金 1  ·  阵 0/1  ·  备 0/9", 12, new Color(0.92f, 0.96f, 1f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(w.EconText.gameObject, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -72f), new Vector2(-24f, 20f));
-            w.ActionText = CreateText(card.transform, "Action", "最新操作：等待开局", 11, new Color(0.62f, 0.80f, 0.92f), TextAnchor.MiddleLeft, FontStyle.Normal);
+            AddTextShadow(w.EconText);
+            w.ActionText = CreateText(card.transform, "Action", "最新操作：等待开局", 11, new Color(0.76f, 0.90f, 1.00f), TextAnchor.MiddleLeft, FontStyle.Normal);
             SetAnchoredRect(w.ActionText.gameObject, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(-42f, 6f), new Vector2(-108f, 19f));
+            AddTextShadow(w.ActionText);
 
-            var fpBadge = CreatePanel(card.transform, "FpBadge", new Color(accent.r * 0.22f, accent.g * 0.22f, accent.b * 0.22f, 0.92f), 5f);
-            SetAnchoredRect(fpBadge, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-10f, 6f), new Vector2(82f, 19f));
-            AddGlassBorder(fpBadge, new Color(accent.r, accent.g, accent.b, 0.62f), 5f);
+            var fpBadge = CreatePanel(card.transform, "FpBadge", new Color(accent.r * 0.25f, accent.g * 0.28f, accent.b * 0.36f, 0.86f), 10f);
+            SetAnchoredRect(fpBadge, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-10f, 6f), new Vector2(82f, 20f));
             var fpLbl = CreateText(fpBadge.transform, "Label", "第一人称", 10, new Color(0.92f, 0.98f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold);
             StretchFull(fpLbl.gameObject);
 
             // Left / Right native circular Trait & Stack orb grid (transparent, borderless)
             var tPanel = new GameObject(isLeft ? "AvABlueTraitsPanel" : "AvARedTraitsPanel");
             tPanel.transform.SetParent(parent, false);
-            SetAnchoredRect(tPanel, anc, anc, anc, new Vector2(xOff, -196f), new Vector2(316f, 400f));
+            SetAnchoredRect(tPanel, anc, anc, anc, new Vector2(xOff, -198f), new Vector2(316f, 400f));
             w.TraitsPanelRoot = tPanel;
             w.TraitsGridRoot = tPanel.transform;
             var grid = tPanel.AddComponent<GridLayoutGroup>();
@@ -772,52 +800,52 @@ namespace ArknightsAutoChess
             grid.startAxis = GridLayoutGroup.Axis.Horizontal;
             grid.childAlignment = isLeft ? TextAnchor.UpperLeft : TextAnchor.UpperRight;
 
-            // Floating on-demand Speech Bubble (NO title header, hidden until AI actually speaks)
-            float bX = isLeft ? 344f : -344f;
-            var bubble = CreatePanel(parent, isLeft ? "AvABlueBubble" : "AvARedBubble", new Color(0.032f, 0.052f, 0.094f, 0.94f), 12f);
+            // Crisp framed Rounded Speech Bubble with larger bold font (NO title header, anchor-pivoted spring unfold!)
+            float bX = isLeft ? 342f : -342f;
+            var bubble = CreatePanel(parent, isLeft ? "AvABlueBubble" : "AvARedBubble", new Color(0.018f, 0.046f, 0.094f, 0.92f), 18f);
             w.BubbleRoot = bubble;
             w.BubbleGroup = bubble.AddComponent<CanvasGroup>();
             w.BubbleGroup.alpha = 0f;
             w.BubbleGroup.blocksRaycasts = false;
-            SetAnchoredRect(bubble, anc, anc, anc, new Vector2(bX, -68f), new Vector2(304f, 82f));
-            AddGlassBorder(bubble, new Color(accent.r, accent.g, accent.b, 0.68f), 12f);
+            Vector2 bubblePivot = new Vector2(isLeft ? 0f : 1f, 0.72f);
+            SetAnchoredRect(bubble, anc, anc, bubblePivot, new Vector2(bX, -88f), new Vector2(352f, 92f));
+            AddGlassBorder(bubble, new Color(accent.r, accent.g, accent.b, 0.54f), 18f);
 
-            var tail = CreateFlatPanel(bubble.transform, "Tail", new Color(0.032f, 0.052f, 0.094f, 0.94f));
+            var tail = CreatePanel(bubble.transform, "TailPill", new Color(accent.r, accent.g, accent.b, 0.92f), 4f);
             tail.GetComponent<Image>().raycastTarget = false;
-            var tRt = tail.GetComponent<RectTransform>();
-            tRt.anchorMin = new Vector2(isLeft ? 0f : 1f, 0.5f);
-            tRt.anchorMax = new Vector2(isLeft ? 0f : 1f, 0.5f);
-            tRt.pivot = new Vector2(0.5f, 0.5f);
-            tRt.anchoredPosition = new Vector2(isLeft ? -2f : 2f, 12f);
-            tRt.sizeDelta = new Vector2(12f, 12f);
-            tRt.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            SetAnchoredRect(tail, new Vector2(isLeft ? 0f : 1f, 0.5f), new Vector2(isLeft ? 0f : 1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(isLeft ? 5f : -5f, 0f), new Vector2(4f, 34f));
 
-            w.TalkText = CreateText(bubble.transform, "Body", "", 13, new Color(0.96f, 0.98f, 1f), TextAnchor.MiddleLeft, FontStyle.Normal);
+            w.TalkText = CreateText(bubble.transform, "Body", "", 18, new Color(0.97f, 0.99f, 1f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            w.TalkText.supportRichText = true;
             w.TalkText.horizontalOverflow = HorizontalWrapMode.Wrap;
             w.TalkText.verticalOverflow = VerticalWrapMode.Truncate;
-            w.TalkText.lineSpacing = 1.24f;
+            w.TalkText.lineSpacing = 1.18f;
             w.TalkText.resizeTextForBestFit = true;
-            w.TalkText.resizeTextMinSize = 11;
-            w.TalkText.resizeTextMaxSize = 13;
-            SetAnchoredRect(w.TalkText.gameObject, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-26f, -16f));
+            w.TalkText.resizeTextMinSize = 15;
+            w.TalkText.resizeTextMaxSize = 18;
+            SetAnchoredRect(w.TalkText.gameObject, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(isLeft ? 4f : -4f, 0f), new Vector2(-34f, -16f));
             AddTextShadow(w.TalkText);
             bubble.SetActive(false);
         }
 
         private void BuildAvABottomDeck(Transform parent)
         {
-            var dock = CreateFlatPanel(parent, "AvABottomSpectatorDeck", new Color(0.024f, 0.038f, 0.068f, 0.94f));
+            // Redesigned Non-Transparent Sci-Fi AvA Spectator Betting Console (layered dark obsidian + elevated rounded cards!)
+            var dock = CreateFlatPanel(parent, "AvABottomSpectatorDeck", new Color(0.020f, 0.048f, 0.094f, 0.98f));
+            dock.GetComponent<Image>().raycastTarget = true;
             _avaBottomDeckRoot = dock;
             SetAnchoredRect(dock, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 224f));
-            var topLineL = CreateFlatPanel(dock.transform, "TopLineL", new Color(0.24f, 0.80f, 1.00f, 0.90f));
-            SetAnchoredRect(topLineL, new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 2.5f));
-            var topLineR = CreateFlatPanel(dock.transform, "TopLineR", new Color(0.98f, 0.40f, 0.36f, 0.90f));
-            SetAnchoredRect(topLineR, new Vector2(0.5f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 2.5f));
 
-            // 1. Left Bankroll Card (16..316, w=300)
-            var bank = CreatePanel(dock.transform, "BankCard", new Color(0.04f, 0.064f, 0.105f, 0.92f), 10f);
-            SetAnchoredRect(bank, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(300f, 196f));
-            AddGlassBorder(bank, new Color(0.98f, 0.78f, 0.28f, 0.44f), 10f);
+            var deckTopLine = CreateFlatPanel(dock.transform, "BetDeckHorizon", new Color(0.000f, 0.898f, 1.000f, 0.45f));
+            deckTopLine.GetComponent<Image>().raycastTarget = false;
+            SetAnchoredRect(deckTopLine, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 2f));
+
+            // 1. Left Bankroll Card (non-transparent elevated dark rounded card + gold accent bar)
+            var bank = CreatePanel(dock.transform, "BankCard", new Color(0.056f, 0.112f, 0.196f, 0.98f), 16f);
+            SetAnchoredRect(bank, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(300f, 198f));
+            var bankTopBar = CreatePanel(bank.transform, "GoldAccent", new Color(1.00f, 0.82f, 0.28f, 0.90f), 2f);
+            bankTopBar.GetComponent<Image>().raycastTarget = false;
+            SetAnchoredRect(bankTopBar, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -1f), new Vector2(-36f, 3f));
 
             var bkTitle = CreateText(bank.transform, "Title", "场下筹码账户", 13, new Color(0.98f, 0.82f, 0.40f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(bkTitle.gameObject, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(-28f, 22f));
@@ -840,10 +868,12 @@ namespace ArknightsAutoChess
             _avaBailoutBtn.onClick.AddListener(() => OnAvAClaimBailout?.Invoke());
             _avaBailoutBtn.gameObject.SetActive(false);
 
-            // 2. Center Round Betting Card (x=330, w=690)
-            var betCard = CreatePanel(dock.transform, "RoundBetCard", new Color(0.04f, 0.064f, 0.105f, 0.92f), 10f);
-            SetAnchoredRect(betCard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(330f, 0f), new Vector2(690f, 196f));
-            AddGlassBorder(betCard, new Color(0.45f, 0.72f, 0.92f, 0.34f), 10f);
+            // 2. Center Round Betting Card (non-transparent elevated dark rounded card + cyan accent bar)
+            var betCard = CreatePanel(dock.transform, "RoundBetCard", new Color(0.056f, 0.112f, 0.196f, 0.98f), 16f);
+            SetAnchoredRect(betCard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(330f, 0f), new Vector2(690f, 198f));
+            var betTopBar = CreatePanel(betCard.transform, "CyanAccent", new Color(0.000f, 0.898f, 1.000f, 0.88f), 2f);
+            betTopBar.GetComponent<Image>().raycastTarget = false;
+            SetAnchoredRect(betTopBar, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -1f), new Vector2(-36f, 3f));
 
             _avaRoundPromptText = CreateText(betCard.transform, "Prompt", "第 1-1 回合：你认为本回合谁赢？", 16, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(_avaRoundPromptText.gameObject, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(-32f, 26f));
@@ -876,43 +906,73 @@ namespace ArknightsAutoChess
             SetAnchoredRect(_avaRoundOddsRedText.gameObject, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(74f, 34f));
             rPick.onClick.AddListener(() => OnAvASetRoundBet?.Invoke(1, ResolveRoundStakeAmount()));
 
-            // Stake presets
-            string[] stLabels = { "50 筹码", "100 筹码", "200 筹码", "半仓", "ALL IN" };
+            // 5 Stake presets + Custom Chip Amount Input
+            string[] stLabels = { "小试一手", "再来一点", "继续加注", "掏出家底", "ALL!!!!!" };
             int[] stVals = { 50, 100, 200, -1, -2 };
             for (int i = 0; i < 5; i++)
             {
                 int sv = stVals[i];
-                var sb = CreateSegmentedButton(betCard.transform, $"Stake_{i}", stLabels[i], new Vector2(16f + i * 133f, -114f), new Vector2(124f, 34f), out _avaStakeBgs[i], out _avaStakeBorders[i], out _avaStakeTexts[i]);
+                var sb = CreateSegmentedButton(betCard.transform, $"Stake_{i}", stLabels[i], new Vector2(16f + i * 102f, -114f), new Vector2(96f, 34f), out _avaStakeBgs[i], out _avaStakeBorders[i], out _avaStakeTexts[i]);
+                _avaStakeTexts[i].fontSize = 13;
+                _avaStakeTexts[i].resizeTextForBestFit = true;
+                _avaStakeTexts[i].resizeTextMinSize = 10;
+                _avaStakeTexts[i].resizeTextMaxSize = 13;
                 sb.onClick.AddListener(() => { _avaRoundStakePreset = sv; RefreshStakePresetHighlight(); });
             }
 
-            _avaRoundBetStatusText = CreateText(betCard.transform, "BetStatus", "点击上方押注按钮下注，也可随时干预战局", 13, new Color(0.98f, 0.86f, 0.48f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            // Custom chip amount input right beside ALL!!!!!
+            var customBox = CreatePanel(betCard.transform, "CustomStakeBox", new Color(0.016f, 0.038f, 0.076f, 0.98f), 12f);
+            SetAnchoredRect(customBox, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(528f, -114f), new Vector2(146f, 34f));
+            _avaCustomStakeBg = customBox.GetComponent<Image>();
+            _avaCustomStakeBorder = AddGlassBorder(customBox, new Color(0.32f, 0.58f, 0.80f, 0.36f), 12f);
+            var cPh = CreateText(customBox.transform, "Ph", "自定义筹码", 12, new Color(0.62f, 0.76f, 0.90f), TextAnchor.MiddleCenter, FontStyle.Italic);
+            StretchFull(cPh.gameObject); cPh.rectTransform.offsetMin = new Vector2(8f, 2f); cPh.rectTransform.offsetMax = new Vector2(-8f, -2f);
+            var cTx = CreateText(customBox.transform, "Text", "", 13, new Color(1.00f, 0.90f, 0.44f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            StretchFull(cTx.gameObject); cTx.rectTransform.offsetMin = new Vector2(8f, 2f); cTx.rectTransform.offsetMax = new Vector2(-8f, -2f);
+            _avaCustomStakeInput = customBox.AddComponent<InputField>();
+            _avaCustomStakeInput.textComponent = cTx;
+            _avaCustomStakeInput.placeholder = cPh;
+            _avaCustomStakeInput.contentType = InputField.ContentType.IntegerNumber;
+            _avaCustomStakeInput.lineType = InputField.LineType.SingleLine;
+            _avaCustomStakeInput.characterLimit = 6;
+            _avaCustomStakeInput.onValueChanged.AddListener(val =>
+            {
+                if (!string.IsNullOrWhiteSpace(val))
+                {
+                    _avaRoundStakePreset = -3;
+                    RefreshStakePresetHighlight();
+                }
+            });
+
+            _avaRoundBetStatusText = CreateText(betCard.transform, "BetStatus", "当前筹码档位：再来一点（100 筹码）· 点击上方押注按钮下注", 13, new Color(0.98f, 0.86f, 0.48f), TextAnchor.MiddleCenter, FontStyle.Bold);
             SetAnchoredRect(_avaRoundBetStatusText.gameObject, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 12f), new Vector2(-32f, 26f));
 
-            // 3. Right Support Buff & Sabotage Debuff Card (x=1034, w=870)
-            var intCard = CreatePanel(dock.transform, "InterventionCard", new Color(0.04f, 0.064f, 0.105f, 0.92f), 10f);
-            SetAnchoredRect(intCard, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f), new Vector2(1034f, 0f), new Vector2(-1050f, 196f));
-            AddGlassBorder(intCard, new Color(0.98f, 0.44f, 0.36f, 0.38f), 10f);
+            // 3. Right Big Hand System Card (大手系统: Step 1 click effect -> Step 2 click target AI to apply!)
+            var intCard = CreatePanel(dock.transform, "InterventionCard", new Color(0.056f, 0.112f, 0.196f, 0.98f), 16f);
+            SetAnchoredRect(intCard, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f), new Vector2(1034f, 0f), new Vector2(-1050f, 198f));
+            var intTopBar = CreatePanel(intCard.transform, "IntervAccent", new Color(0.98f, 0.42f, 0.48f, 0.86f), 2f);
+            intTopBar.GetComponent<Image>().raycastTarget = false;
+            SetAnchoredRect(intTopBar, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -1f), new Vector2(-36f, 3f));
 
-            _avaIntervHeaderText = CreateText(intCard.transform, "Hdr", "场外应援 & 黑哨干预台", 15, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SetAnchoredRect(_avaIntervHeaderText.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -12f), new Vector2(220f, 26f));
-            _avaIntervRemainText = CreateText(intCard.transform, "Remain", "本回合剩余干预：2/2", 13, new Color(0.98f, 0.82f, 0.42f), TextAnchor.MiddleLeft, FontStyle.Bold);
-            SetAnchoredRect(_avaIntervRemainText.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(224f, -12f), new Vector2(250f, 26f));
+            _avaIntervHeaderText = CreateText(intCard.transform, "Hdr", "大手系统", 16, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SetAnchoredRect(_avaIntervHeaderText.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -12f), new Vector2(160f, 26f));
+            _avaIntervRemainText = CreateText(intCard.transform, "Remain", "先选效果再点目标 · 剩余 2/2", 13, new Color(0.98f, 0.82f, 0.42f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            SetAnchoredRect(_avaIntervRemainText.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(106f, -12f), new Vector2(416f, 26f));
 
-            _avaSupBlueBtn = CreateSegmentedButton(intCard.transform, "SupBlue", "支持 AI 01", new Vector2(534f, -10f), new Vector2(154f, 28f), out _avaSupBlueBg, out _avaSupBlueBorder, out _avaSupBlueText);
+            _avaSupBlueBtn = CreateSegmentedButton(intCard.transform, "TargetBlue", "目标：AI 01", new Vector2(530f, -10f), new Vector2(158f, 30f), out _avaSupBlueBg, out _avaSupBlueBorder, out _avaSupBlueText);
             _avaSupBlueText.resizeTextForBestFit = true; _avaSupBlueText.resizeTextMinSize = 9; _avaSupBlueText.resizeTextMaxSize = 12;
-            _avaSupBlueBtn.onClick.AddListener(() => { _avaCachedSupportSide = 0; OnAvAChangeSupportSide?.Invoke(0); });
-            _avaSupRedBtn = CreateSegmentedButton(intCard.transform, "SupRed", "支持 AI 02", new Vector2(696f, -10f), new Vector2(154f, 28f), out _avaSupRedBg, out _avaSupRedBorder, out _avaSupRedText);
+            _avaSupBlueBtn.onClick.AddListener(() => ExecutePendingBigHandOnTarget(0));
+            _avaSupRedBtn = CreateSegmentedButton(intCard.transform, "TargetRed", "目标：AI 02", new Vector2(694f, -10f), new Vector2(158f, 30f), out _avaSupRedBg, out _avaSupRedBorder, out _avaSupRedText);
             _avaSupRedText.resizeTextForBestFit = true; _avaSupRedText.resizeTextMinSize = 9; _avaSupRedText.resizeTextMaxSize = 12;
-            _avaSupRedBtn.onClick.AddListener(() => { _avaCachedSupportSide = 1; OnAvAChangeSupportSide?.Invoke(1); });
+            _avaSupRedBtn.onClick.AddListener(() => ExecutePendingBigHandOnTarget(1));
 
             string[] btnTitles =
             {
                 "偷偷塞钱\n+6金 · 备战 (80)",
                 "紧急加层\n+25层 · 任意 (100)",
                 "战地兴奋剂\n攻速+盾 · 交战 (120)",
-                "税务稽查\n对面-5金 · 备战 (80)",
-                "黑哨雷罚\n真伤+晕3s · 交战 (120)",
+                "税务稽查\n目标-5金 · 备战 (80)",
+                "大手雷罚\n真伤+晕3s · 交战 (120)",
                 "场地寒潮\n冻结减速 · 交战 (110)"
             };
             Color[] btnFills =
@@ -926,25 +986,142 @@ namespace ArknightsAutoChess
             };
             Color[] btnBorders =
             {
-                new Color(0.28f, 0.84f, 1.00f, 0.72f),
-                new Color(0.24f, 0.92f, 0.76f, 0.72f),
-                new Color(0.32f, 0.96f, 0.64f, 0.72f),
-                new Color(0.98f, 0.62f, 0.32f, 0.72f),
-                new Color(1.00f, 0.38f, 0.42f, 0.72f),
-                new Color(0.68f, 0.56f, 1.00f, 0.72f)
+                new Color(0.28f, 0.84f, 1.00f, 0.78f),
+                new Color(0.24f, 0.92f, 0.76f, 0.78f),
+                new Color(0.32f, 0.96f, 0.64f, 0.78f),
+                new Color(0.98f, 0.62f, 0.32f, 0.78f),
+                new Color(1.00f, 0.38f, 0.42f, 0.78f),
+                new Color(0.68f, 0.56f, 1.00f, 0.78f)
             };
             for (int i = 0; i < 6; i++)
             {
                 int row = i / 3;
                 int col = i % 3;
                 string iid = _avaIntervIds[i];
-                var b = CreateTacticalButton(intCard.transform, $"Interv_{iid}", btnFills[i], btnBorders[i], Color.white, 9f, out _, out _, out _);
+                var b = CreateTacticalButton(intCard.transform, $"Interv_{iid}", btnFills[i], new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f), 12f, out _, out var selBorder, out _);
+                _avaIntervBorders[i] = selBorder;
                 SetAnchoredRect(b.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f + col * 281f, -52f - row * 68f), new Vector2(268f, 58f));
+                var topDot = CreatePanel(b.transform, "AccentStrip", btnBorders[i], 2f);
+                topDot.GetComponent<Image>().raycastTarget = false;
+                SetAnchoredRect(topDot, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(56f, 3f));
                 var t = CreateText(b.transform, "Label", btnTitles[i], 13, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
                 t.lineSpacing = 1.18f;
                 StretchFull(t.gameObject);
-                b.onClick.AddListener(() => OnAvATriggerIntervention?.Invoke(iid, _avaCachedSupportSide));
+                b.onClick.AddListener(() => SelectBigHandEffect(iid));
                 _avaIntervBtns[i] = b;
+            }
+        }
+
+        public void SelectBigHandEffect(string id)
+        {
+            if (!_avaLastAllowBigHand || _avaLastIntervRemain <= 0) return;
+            if (string.Equals(_avaPendingIntervId, id, StringComparison.Ordinal))
+                _avaPendingIntervId = "";
+            else
+                _avaPendingIntervId = id;
+            RefreshBigHandSelectionVisuals();
+        }
+
+        public void ExecutePendingBigHandOnTarget(int targetSide)
+        {
+            if (!_avaLastAllowBigHand) return;
+            if (string.IsNullOrEmpty(_avaPendingIntervId))
+            {
+                if (_avaIntervRemainText != null)
+                {
+                    _avaIntervRemainText.text = "请先点选下方效果，再点击目标生效！";
+                    _avaIntervRemainText.color = new Color(1.00f, 0.68f, 0.32f);
+                }
+                var btn = targetSide == 0 ? _avaSupBlueBtn : _avaSupRedBtn;
+                btn?.GetComponent<UiHoverLift>()?.TriggerRejectShake();
+                return;
+            }
+            string effectId = _avaPendingIntervId;
+            _avaPendingIntervId = "";
+            RefreshBigHandSelectionVisuals();
+            OnAvATriggerIntervention?.Invoke(effectId, targetSide);
+        }
+
+        private string GetBigHandShortName(string id)
+        {
+            for (int i = 0; i < _avaIntervIds.Length; i++)
+                if (string.Equals(_avaIntervIds[i], id, StringComparison.Ordinal))
+                    return AvAIntervShortNames[i];
+            return "效果";
+        }
+
+        private void RefreshBigHandSelectionVisuals()
+        {
+            bool hasPending = _avaLastAllowBigHand && !string.IsNullOrEmpty(_avaPendingIntervId);
+            if (_avaIntervRemainText != null)
+            {
+                if (!_avaLastAllowBigHand)
+                {
+                    _avaIntervRemainText.text = "本局已关闭大手系统（公平竞技）";
+                    _avaIntervRemainText.color = new Color(0.56f, 0.78f, 0.86f);
+                }
+                else if (hasPending)
+                {
+                    _avaIntervRemainText.text = $"已选【{GetBigHandShortName(_avaPendingIntervId)}】→ 请点击右侧目标生效";
+                    _avaIntervRemainText.color = new Color(0.000f, 0.920f, 1.000f);
+                }
+                else
+                {
+                    _avaIntervRemainText.text = $"先选效果再点目标 · 剩余 {_avaLastIntervRemain}/{AvAMatchManager.MaxInterventionsPerRound}";
+                    _avaIntervRemainText.color = new Color(0.98f, 0.82f, 0.42f);
+                }
+            }
+
+            for (int i = 0; i < 6; i++)
+            {
+                bool sel = hasPending && string.Equals(_avaIntervIds[i], _avaPendingIntervId, StringComparison.Ordinal);
+                if (_avaIntervBorders[i] != null)
+                    _avaIntervBorders[i].color = sel ? new Color(0.000f, 0.940f, 1.000f, 0.95f) : new Color(0f, 0f, 0f, 0f);
+            }
+
+            if (_avaSupBlueText != null)
+                _avaSupBlueText.text = hasPending ? $"▶ 生效于 {_avaCachedLeftName}" : $"目标：{_avaCachedLeftName}";
+            if (_avaSupRedText != null)
+                _avaSupRedText.text = hasPending ? $"▶ 生效于 {_avaCachedRightName}" : $"目标：{_avaCachedRightName}";
+
+            StyleSegment(_avaSupBlueBg, _avaSupBlueBorder, _avaSupBlueText, hasPending, new Color(0.000f, 0.860f, 1.000f));
+            StyleSegment(_avaSupRedBg, _avaSupRedBorder, _avaSupRedText, hasPending, new Color(1.000f, 0.360f, 0.420f));
+            if (hasPending)
+            {
+                if (_avaSupBlueBg != null) _avaSupBlueBg.color = new Color(0.000f, 0.560f, 0.720f, 0.98f);
+                if (_avaSupRedBg != null) _avaSupRedBg.color = new Color(0.760f, 0.160f, 0.240f, 0.98f);
+                if (_avaSupBlueBorder != null) _avaSupBlueBorder.color = new Color(0.32f, 0.96f, 1.00f, 0.92f);
+                if (_avaSupRedBorder != null) _avaSupRedBorder.color = new Color(1.00f, 0.48f, 0.54f, 0.92f);
+            }
+
+            if (_avaSupBlueBtn != null)
+            {
+                _avaSupBlueBtn.interactable = _avaLastAllowBigHand;
+                var cgB = _avaSupBlueBtn.GetComponent<CanvasGroup>();
+                if (cgB == null) cgB = _avaSupBlueBtn.gameObject.AddComponent<CanvasGroup>();
+                cgB.alpha = !_avaLastAllowBigHand ? 0.30f : (hasPending ? 1f : 0.62f);
+            }
+            if (_avaSupRedBtn != null)
+            {
+                _avaSupRedBtn.interactable = _avaLastAllowBigHand;
+                var cgR = _avaSupRedBtn.GetComponent<CanvasGroup>();
+                if (cgR == null) cgR = _avaSupRedBtn.gameObject.AddComponent<CanvasGroup>();
+                cgR.alpha = !_avaLastAllowBigHand ? 0.30f : (hasPending ? 1f : 0.62f);
+            }
+        }
+
+        private string GetStakePresetDisplayText()
+        {
+            int amt = ResolveRoundStakeAmount();
+            switch (_avaRoundStakePreset)
+            {
+                case 50: return $"小试一手（{amt} 筹码）";
+                case 100: return $"再来一点（{amt} 筹码）";
+                case 200: return $"继续加注（{amt} 筹码）";
+                case -1: return $"掏出家底（{amt} 筹码）";
+                case -2: return $"ALL!!!!!（{amt} 筹码）";
+                case -3: return $"自定义（{amt} 筹码）";
+                default: return $"{amt} 筹码";
             }
         }
 
@@ -952,35 +1129,42 @@ namespace ArknightsAutoChess
         {
             if (_avaRoundStakePreset == -1) return Mathf.Max(1, _avaCachedChips / 2);
             if (_avaRoundStakePreset == -2) return Mathf.Max(1, _avaCachedChips);
+            if (_avaRoundStakePreset == -3)
+            {
+                if (_avaCustomStakeInput != null && int.TryParse(_avaCustomStakeInput.text.Trim(), out int customVal) && customVal > 0)
+                    return Mathf.Clamp(customVal, 1, Mathf.Max(1, _avaCachedChips));
+                return Mathf.Clamp(100, 1, Mathf.Max(1, _avaCachedChips));
+            }
             return Mathf.Clamp(_avaRoundStakePreset, 1, Mathf.Max(1, _avaCachedChips));
         }
 
-        // ==================== Directed Spectator Roast Bar ====================
+        // ==================== Directed Spectator Roast Bar (Non-Transparent Rounded Console Pill) ====================
         private void BuildAvARoastBar(Transform parent)
         {
-            var bar = CreatePanel(parent, "AvARoastBar", new Color(0.024f, 0.042f, 0.076f, 0.92f), 10f);
+            var bar = CreatePanel(parent, "AvARoastBar", new Color(0.028f, 0.064f, 0.122f, 0.96f), 16f);
             _avaRoastBarRoot = bar;
-            SetAnchoredRect(bar, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 232f), new Vector2(960f, 44f));
-            AddGlassBorder(bar, new Color(0.38f, 0.72f, 0.96f, 0.48f), 10f);
+            SetAnchoredRect(bar, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 230f), new Vector2(960f, 44f));
 
-            var lbl = CreateText(bar.transform, "Lbl", "定向吐槽", 12, new Color(0.98f, 0.84f, 0.42f), TextAnchor.MiddleCenter, FontStyle.Bold);
-            SetAnchoredRect(lbl.gameObject, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(62f, 28f));
+            var lblPill = CreatePanel(bar.transform, "LblPill", new Color(0.184f, 0.227f, 0.639f, 0.68f), 14f);
+            lblPill.GetComponent<Image>().raycastTarget = false;
+            SetAnchoredRect(lblPill, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(66f, 28f));
+            var lbl = CreateText(lblPill.transform, "Lbl", "定向吐槽", 12, new Color(0.94f, 0.96f, 1.00f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            StretchFull(lbl.gameObject);
 
-            var lBtn = CreateSegmentedButton(bar.transform, "TargetLeft", "@AI 01", new Vector2(78f, -7f), new Vector2(156f, 30f), out _avaRoastLeftBg, out _avaRoastLeftBorder, out _avaRoastLeftText);
+            var lBtn = CreateSegmentedButton(bar.transform, "TargetLeft", "@AI 01", new Vector2(80f, -7f), new Vector2(154f, 30f), out _avaRoastLeftBg, out _avaRoastLeftBorder, out _avaRoastLeftText);
             _avaRoastLeftText.resizeTextForBestFit = true; _avaRoastLeftText.resizeTextMinSize = 9; _avaRoastLeftText.resizeTextMaxSize = 12;
             lBtn.onClick.AddListener(() => { _avaRoastTargetSide = 0; RefreshAvARoastTargetVisuals(); });
 
-            var rBtn = CreateSegmentedButton(bar.transform, "TargetRight", "@AI 02", new Vector2(240f, -7f), new Vector2(156f, 30f), out _avaRoastRightBg, out _avaRoastRightBorder, out _avaRoastRightText);
+            var rBtn = CreateSegmentedButton(bar.transform, "TargetRight", "@AI 02", new Vector2(240f, -7f), new Vector2(154f, 30f), out _avaRoastRightBg, out _avaRoastRightBorder, out _avaRoastRightText);
             _avaRoastRightText.resizeTextForBestFit = true; _avaRoastRightText.resizeTextMinSize = 9; _avaRoastRightText.resizeTextMaxSize = 12;
             rBtn.onClick.AddListener(() => { _avaRoastTargetSide = 1; RefreshAvARoastTargetVisuals(); });
 
-            var inBox = CreatePanel(bar.transform, "RoastInputBox", new Color(0.012f, 0.022f, 0.044f, 0.98f), 7f);
+            var inBox = CreatePanel(bar.transform, "RoastInputBox", new Color(0.014f, 0.034f, 0.068f, 0.98f), 14f);
             SetAnchoredRect(inBox, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(406f, 0f), new Vector2(452f, 30f));
-            AddGlassBorder(inBox, new Color(0.38f, 0.68f, 0.90f, 0.45f), 7f);
-            var ph = CreateText(inBox.transform, "Ph", "向指定 AI 发送吐槽或建议（AI 自行思考是否遵守）…", 12, new Color(0.50f, 0.64f, 0.78f), TextAnchor.MiddleLeft, FontStyle.Italic);
-            StretchFull(ph.gameObject); ph.rectTransform.offsetMin = new Vector2(10f, 2f); ph.rectTransform.offsetMax = new Vector2(-10f, -2f);
+            var ph = CreateText(inBox.transform, "Ph", "放肆的吐槽吧，听不听劝那另说。", 12, new Color(0.68f, 0.80f, 0.92f), TextAnchor.MiddleLeft, FontStyle.Italic);
+            StretchFull(ph.gameObject); ph.rectTransform.offsetMin = new Vector2(12f, 2f); ph.rectTransform.offsetMax = new Vector2(-12f, -2f);
             var tx = CreateText(inBox.transform, "Text", "", 13, Color.white, TextAnchor.MiddleLeft, FontStyle.Normal);
-            StretchFull(tx.gameObject); tx.rectTransform.offsetMin = new Vector2(10f, 2f); tx.rectTransform.offsetMax = new Vector2(-10f, -2f);
+            StretchFull(tx.gameObject); tx.rectTransform.offsetMin = new Vector2(12f, 2f); tx.rectTransform.offsetMax = new Vector2(-12f, -2f);
             _avaRoastInput = inBox.AddComponent<InputField>();
             _avaRoastInput.textComponent = tx;
             _avaRoastInput.placeholder = ph;
@@ -988,9 +1172,9 @@ namespace ArknightsAutoChess
             _avaRoastInput.characterLimit = 90;
             _avaRoastInput.onSubmit.AddListener(_ => SubmitDirectedRoast());
 
-            _avaRoastSendBtn = CreateTacticalButton(bar.transform, "RoastSendBtn", new Color(0.08f, 0.36f, 0.50f, 0.98f), new Color(0.34f, 0.86f, 1.00f, 0.82f), Color.white, 7f, out _, out _, out _);
+            _avaRoastSendBtn = CreateTacticalButton(bar.transform, "RoastSendBtn", new Color(0.000f, 0.850f, 0.980f, 0.94f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f), 14f, out _, out _, out _);
             SetAnchoredRect(_avaRoastSendBtn.gameObject, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(82f, 30f));
-            var sTxt = CreateText(_avaRoastSendBtn.transform, "Label", "发 送", 13, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var sTxt = CreateText(_avaRoastSendBtn.transform, "Label", "发 送", 13, new Color(0.000f, 0.180f, 0.220f), TextAnchor.MiddleCenter, FontStyle.Bold);
             StretchFull(sTxt.gameObject);
             _avaRoastSendBtn.onClick.AddListener(SubmitDirectedRoast);
             RefreshAvARoastTargetVisuals();
@@ -999,49 +1183,54 @@ namespace ArknightsAutoChess
         // ==================== First-Person POV & Step-by-Step Operation Demo Deck ====================
         private void BuildAvAFirstPersonDeck(Transform parent)
         {
-            var dock = CreateFlatPanel(parent, "AvAFirstPersonDeck", new Color(0.020f, 0.032f, 0.060f, 0.96f));
+            // Redesigned Non-Transparent Sci-Fi First-Person Replay Desk
+            var dock = CreateFlatPanel(parent, "AvAFirstPersonDeck", new Color(0.020f, 0.048f, 0.094f, 0.98f));
+            dock.GetComponent<Image>().raycastTarget = true;
             _avaFpDeckRoot = dock;
             SetAnchoredRect(dock, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 224f));
 
-            var topLine = CreateFlatPanel(dock.transform, "FpTopLine", new Color(0.24f, 0.80f, 1.00f, 0.95f));
+            var topLine = CreateFlatPanel(dock.transform, "FpTopLine", new Color(0.000f, 0.898f, 1.000f, 0.80f));
             _avaFpDeckBorder = topLine.GetComponent<Image>();
-            SetAnchoredRect(topLine, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 3f));
+            SetAnchoredRect(topLine, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 2f));
 
-            // Header bar
+            // Header bar (crisp title + non-transparent rounded action pills)
             _avaFpHeaderText = CreateText(dock.transform, "FpHeader", "第一人称视角 · AI 01 · 第 1-1 回合", 16, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(_avaFpHeaderText.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -10f), new Vector2(460f, 28f));
+            AddTextShadow(_avaFpHeaderText);
 
-            _avaFpStatsText = CreateText(dock.transform, "FpStats", "Lv.1 · 金币 1 · 人口 0/1 · 备战席 0/9", 14, new Color(0.98f, 0.86f, 0.44f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            _avaFpStatsText = CreateText(dock.transform, "FpStats", "Lv.1 · 金币 1 · 人口 0/1 · 备战席 0/9", 14, new Color(0.765f, 0.961f, 1.000f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(_avaFpStatsText.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(488f, -10f), new Vector2(680f, 28f));
+            AddTextShadow(_avaFpStatsText);
 
-            var topOppBtn = CreateTacticalButton(dock.transform, "FpTopOppBtn", new Color(0.16f, 0.22f, 0.34f, 0.96f), new Color(0.62f, 0.78f, 0.98f, 0.65f), Color.white, 7f, out _, out _, out _);
+            var topOppBtn = CreateTacticalButton(dock.transform, "FpTopOppBtn", new Color(0.08f, 0.16f, 0.28f, 0.96f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f), 14f, out _, out _, out _);
             SetAnchoredRect(topOppBtn.gameObject, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-156f, -10f), new Vector2(118f, 28f));
             var topOppLbl = CreateText(topOppBtn.transform, "Label", "对方视角", 12, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             StretchFull(topOppLbl.gameObject);
             topOppBtn.onClick.AddListener(SwitchAvAFirstPersonOpponent);
 
-            var topBackBtn = CreateTacticalButton(dock.transform, "FpTopBackBtn", new Color(0.08f, 0.30f, 0.44f, 0.96f), new Color(0.32f, 0.84f, 1f, 0.78f), Color.white, 7f, out _, out _, out _);
+            var topBackBtn = CreateTacticalButton(dock.transform, "FpTopBackBtn", new Color(0.000f, 0.560f, 0.720f, 0.96f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f), 14f, out _, out _, out _);
             SetAnchoredRect(topBackBtn.gameObject, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -10f), new Vector2(130f, 28f));
             var topBackLbl = CreateText(topBackBtn.transform, "Label", "返回押注界面", 12, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             StretchFull(topBackLbl.gameObject);
             topBackBtn.onClick.AddListener(CloseAvAFirstPerson);
 
-            // Left Step Control Card (x=16, w=396, h=164)
-            var ctrl = CreatePanel(dock.transform, "FpCtrlCard", new Color(0.036f, 0.058f, 0.100f, 0.94f), 10f);
+            // Left Step Control Card (non-transparent elevated dark rounded card)
+            var ctrl = CreatePanel(dock.transform, "FpCtrlCard", new Color(0.056f, 0.112f, 0.196f, 0.98f), 16f);
             SetAnchoredRect(ctrl, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(16f, 12f), new Vector2(396f, 164f));
-            AddGlassBorder(ctrl, new Color(0.98f, 0.78f, 0.30f, 0.44f), 10f);
 
-            _avaFpStepTitleText = CreateText(ctrl.transform, "StepTitle", "本回合初始商店", 15, new Color(0.42f, 0.90f, 1f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            _avaFpStepTitleText = CreateText(ctrl.transform, "StepTitle", "本回合初始商店", 15, new Color(0.000f, 0.898f, 1.000f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(_avaFpStepTitleText.gameObject, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(-28f, 26f));
+            AddTextShadow(_avaFpStepTitleText);
 
             _avaFpStepDescText = CreateText(ctrl.transform, "StepDesc", "点击下方「操作演示」，每点击一次展示 AI 的下一步操作。", 14, new Color(0.92f, 0.96f, 1f), TextAnchor.UpperLeft, FontStyle.Normal);
             _avaFpStepDescText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _avaFpStepDescText.lineSpacing = 1.28f;
             SetAnchoredRect(_avaFpStepDescText.gameObject, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -42f), new Vector2(-28f, 58f));
+            AddTextShadow(_avaFpStepDescText);
 
-            _avaFpDemoStepBtn = CreateTacticalButton(ctrl.transform, "FpDemoStepBtn", new Color(0.06f, 0.40f, 0.30f, 0.98f), new Color(0.28f, 0.94f, 0.72f, 0.90f), Color.white, 9f, out _, out _, out _);
+            _avaFpDemoStepBtn = CreateTacticalButton(ctrl.transform, "FpDemoStepBtn", new Color(0.240f, 0.880f, 0.800f, 0.94f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f), 18f, out _, out _, out _);
             SetAnchoredRect(_avaFpDemoStepBtn.gameObject, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 12f), new Vector2(368f, 46f));
-            _avaFpDemoStepBtnText = CreateText(_avaFpDemoStepBtn.transform, "Label", "▶ 操作演示", 16, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            _avaFpDemoStepBtnText = CreateText(_avaFpDemoStepBtn.transform, "Label", "▶ 操作演示", 16, new Color(0.000f, 0.180f, 0.220f), TextAnchor.MiddleCenter, FontStyle.Bold);
             StretchFull(_avaFpDemoStepBtnText.gameObject);
             _avaFpDemoStepBtn.onClick.AddListener(AdvanceAvAFirstPersonStep);
 
@@ -1068,14 +1257,14 @@ namespace ArknightsAutoChess
             replayBtn.onClick.AddListener(RestartAvAFirstPersonDemo);
             _avaFpDoneBtnRow.SetActive(false);
 
-            // Right 5-card shop grid (x=426, total w=1478 -> 5 * 286 + 4 * 12)
+            // Right 5-card shop grid (soft-rounded dark cards — shop-only fill!)
             for (int i = 0; i < 5; i++)
             {
                 float sx = 426f + i * 298f;
-                var slot = CreatePanel(dock.transform, $"FpShopSlot_{i}", new Color(0.044f, 0.068f, 0.114f, 0.96f), 9f);
+                var slot = CreatePanel(dock.transform, $"FpShopSlot_{i}", new Color(0.068f, 0.132f, 0.224f, 0.98f), 14f);
                 _avaFpSlotRoots[i] = slot;
                 SetAnchoredRect(slot, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(sx, 40f), new Vector2(286f, 136f));
-                var border = AddGlassBorder(slot, new Color(0.42f, 0.58f, 0.78f, 0.50f), 9f);
+                var border = AddGlassBorder(slot, new Color(0.42f, 0.58f, 0.78f, 0.18f), 14f);
                 _avaFpSlotBorders[i] = border;
 
                 var barTop = CreateFlatPanel(slot.transform, "CostBar", new Color(0.45f, 0.72f, 0.92f));
@@ -1120,9 +1309,9 @@ namespace ArknightsAutoChess
                 sold.SetActive(false);
                 _avaFpSlotSoldOverlays[i] = sold;
 
-                var hl = CreatePanel(slot.transform, "HlBadge", new Color(0.96f, 0.72f, 0.14f, 0.98f), 6f);
+                var hl = CreatePanel(slot.transform, "HlBadge", new Color(0.000f, 0.898f, 1.000f, 0.98f), 6f);
                 SetAnchoredRect(hl, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-10f, 8f), new Vector2(94f, 24f));
-                var hlLbl = CreateText(hl.transform, "Label", "★ 本步买入", 12, new Color(0.08f, 0.06f, 0.02f), TextAnchor.MiddleCenter, FontStyle.Bold);
+                var hlLbl = CreateText(hl.transform, "Label", "★ 本步买入", 12, new Color(0.000f, 0.212f, 0.239f), TextAnchor.MiddleCenter, FontStyle.Bold);
                 StretchFull(hlLbl.gameObject);
                 hl.SetActive(false);
                 _avaFpSlotHlBadges[i] = hl;
@@ -1205,10 +1394,10 @@ namespace ArknightsAutoChess
                     }
 
                     Color costCol = GetCostColor(s.Def.cost);
-                    _avaFpSlotTopBars[i].color = isHl ? new Color(1f, 0.84f, 0.24f) : costCol;
+                    _avaFpSlotTopBars[i].color = isHl ? new Color(0.000f, 0.898f, 1.000f) : costCol;
                     _avaFpSlotBorders[i].color = isHl
-                        ? new Color(1f, 0.84f, 0.24f, 0.98f)
-                        : new Color(costCol.r, costCol.g, costCol.b, s.Purchased ? 0.26f : 0.72f);
+                        ? new Color(0.000f, 0.898f, 1.000f, 0.65f)
+                        : new Color(0f, 0f, 0f, 0f);
 
                     Texture2D tex = GetCachedAvatar(s.Def.avatarResource);
                     _avaFpSlotAvatars[i].texture = tex;
@@ -1297,6 +1486,17 @@ namespace ArknightsAutoChess
             int[] stVals = { 50, 100, 200, -1, -2 };
             for (int i = 0; i < 5; i++)
                 StyleSegment(_avaStakeBgs[i], _avaStakeBorders[i], _avaStakeTexts[i], _avaRoundStakePreset == stVals[i], new Color(0.98f, 0.78f, 0.28f));
+
+            bool isCustom = _avaRoundStakePreset == -3;
+            if (_avaCustomStakeBg != null)
+                _avaCustomStakeBg.color = isCustom ? new Color(0.14f, 0.22f, 0.34f, 0.98f) : new Color(0.016f, 0.038f, 0.076f, 0.98f);
+            if (_avaCustomStakeBorder != null)
+                _avaCustomStakeBorder.color = isCustom ? new Color(0.98f, 0.78f, 0.28f, 0.92f) : new Color(0.32f, 0.58f, 0.80f, 0.36f);
+
+            if (_avaRoundBetStatusText != null && !_avaLastIsCombat && _avaRoundBetStatusText.text.StartsWith("当前筹码档位"))
+            {
+                _avaRoundBetStatusText.text = $"当前筹码档位：{GetStakePresetDisplayText()}  ·  点击上方押注按钮下注";
+            }
         }
 
         // ==================== Pre-Match Press Conference & Champion Bet Modal ====================

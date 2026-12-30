@@ -126,9 +126,10 @@ namespace ArknightsAutoChess.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        [MenuItem("Arknights Demo/Build Windows x64 Release (v1.3.0)")]
+        [MenuItem("Arknights Demo/Build Windows x64 Release (v1.4.0)")]
         public static void BuildWindowsRelease()
         {
+            PlayerSettings.bundleVersion = "1.4.0";
             PrepareStandaloneBuildAssets();
             string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "Build_Win64"));
             if (Directory.Exists(outDir))

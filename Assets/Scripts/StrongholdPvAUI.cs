@@ -303,16 +303,24 @@ namespace ArknightsAutoChess
                 if (_pvaHpFloatTimer <= 0f) _pvaOppDmgFloat.gameObject.SetActive(false);
             }
 
-            // Typewriter trash-talk
-            if (_pvaTrashTalkText != null && _pvaShownChars < _pvaFullTrashTalk.Length)
+            // Typewriter trash-talk with live blinking cyan cursor
+            if (_pvaTrashTalkText != null && !string.IsNullOrEmpty(_pvaFullTrashTalk))
             {
-                _pvaTypeAccum += dt * 36f;
-                int add = Mathf.FloorToInt(_pvaTypeAccum);
-                if (add > 0)
+                if (_pvaShownChars < _pvaFullTrashTalk.Length)
                 {
-                    _pvaTypeAccum -= add;
-                    _pvaShownChars = Mathf.Min(_pvaFullTrashTalk.Length, _pvaShownChars + add);
-                    _pvaTrashTalkText.text = _pvaFullTrashTalk.Substring(0, _pvaShownChars);
+                    _pvaTypeAccum += dt * 32f;
+                    int add = Mathf.FloorToInt(_pvaTypeAccum);
+                    if (add > 0)
+                    {
+                        _pvaTypeAccum -= add;
+                        _pvaShownChars = Mathf.Min(_pvaFullTrashTalk.Length, _pvaShownChars + add);
+                    }
+                    bool showCaret = Mathf.Sin(Time.unscaledTime * 10f) >= 0f;
+                    _pvaTrashTalkText.text = _pvaFullTrashTalk.Substring(0, _pvaShownChars) + (showCaret ? "<color=#00E5FF>▌</color>" : "");
+                }
+                else if (_pvaTrashTalkText.text != _pvaFullTrashTalk)
+                {
+                    _pvaTrashTalkText.text = _pvaFullTrashTalk;
                 }
             }
 
@@ -334,15 +342,13 @@ namespace ArknightsAutoChess
             _pvaHudRoot.transform.SetParent(root, false);
             StretchFull(_pvaHudRoot);
 
-            // Card 1: Opponent Telemetry (top-left, clear of TopBar/TraitBar/Stats)
-            var oppCard = CreatePanel(_pvaHudRoot.transform, "PvAOpponentCard", new Color(0.032f, 0.048f, 0.082f, 0.86f), 10f);
+            // Card 1: Opponent Telemetry (pure transparent floating, NO dark box fill, NO border!)
+            var oppCard = CreatePanel(_pvaHudRoot.transform, "PvAOpponentCard", new Color(0f, 0f, 0f, 0f), 14f);
             SetAnchoredRect(oppCard, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -68f), new Vector2(316f, 128f));
-            AddSoftShadowChild(oppCard, new Color(0f, 0f, 0f, 0.36f), -5f);
-            AddGlassBorder(oppCard, new Color(0.96f, 0.44f, 0.38f, 0.46f), 10f);
 
-            var oppAcc = CreateFlatPanel(oppCard.transform, "TopAccent", new Color(0.96f, 0.38f, 0.36f, 0.90f));
+            var oppAcc = CreateFlatPanel(oppCard.transform, "TopAccent", new Color(1.00f, 0.353f, 0.431f, 0.72f));
             oppAcc.GetComponent<Image>().raycastTarget = false;
-            SetAnchoredRect(oppAcc, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(-24f, 2f));
+            SetAnchoredRect(oppAcc, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(-36f, 2f));
 
             _pvaOppNameText = CreateText(oppCard.transform, "OppName", "DeepSeek Flash", 15, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(_pvaOppNameText.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -10f), new Vector2(190f, 24f));
@@ -401,26 +407,22 @@ namespace ArknightsAutoChess
             _pvaOppTraitsText.horizontalOverflow = HorizontalWrapMode.Wrap;
             SetAnchoredRect(_pvaOppTraitsText.gameObject, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 9f), new Vector2(-28f, 24f));
 
-            // Card 2: AI Trash-Talk Channel
-            var talkCard = CreatePanel(_pvaHudRoot.transform, "PvATrashTalkCard", new Color(0.032f, 0.052f, 0.090f, 0.86f), 10f);
+            // Card 2: AI Trash-Talk Channel (transparent rounded floating bubble, NO heavy box fill/border!)
+            var talkCard = CreatePanel(_pvaHudRoot.transform, "PvATrashTalkCard", new Color(0.020f, 0.060f, 0.120f, 0.22f), 16f);
             SetAnchoredRect(talkCard, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -206f), new Vector2(316f, 134f));
-            AddSoftShadowChild(talkCard, new Color(0f, 0f, 0f, 0.36f), -5f);
-            AddGlassBorder(talkCard, new Color(0.98f, 0.76f, 0.28f, 0.44f), 10f);
 
-            var tkAcc = CreateFlatPanel(talkCard.transform, "TopAccent", new Color(0.98f, 0.76f, 0.28f, 0.88f));
-            tkAcc.GetComponent<Image>().raycastTarget = false;
-            SetAnchoredRect(tkAcc, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(-24f, 2f));
-
-            var tkHeader = CreateText(talkCard.transform, "Header", "AI 发言频道", 13, new Color(0.98f, 0.82f, 0.42f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            var tkHeader = CreateText(talkCard.transform, "Header", "AI 发言频道", 13, new Color(0.765f, 0.961f, 1.000f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(tkHeader.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -9f), new Vector2(160f, 22f));
+            AddTextShadow(tkHeader);
 
-            var moodGo = CreatePanel(talkCard.transform, "MoodPill", new Color(0.56f, 0.22f, 0.10f, 0.92f), 6f);
+            var moodGo = CreatePanel(talkCard.transform, "MoodPill", new Color(0.56f, 0.22f, 0.10f, 0.72f), 10f);
             SetAnchoredRect(moodGo, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -9f), new Vector2(52f, 21f));
             _pvaMoodBg = moodGo.GetComponent<Image>();
             _pvaMoodText = CreateText(moodGo.transform, "Text", "嚣张", 11, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             StretchFull(_pvaMoodText.gameObject);
 
-            _pvaTrashTalkText = CreateText(talkCard.transform, "Body", "来吧，让我看看你的运营有几斤几两！", 14, new Color(0.95f, 0.97f, 1f), TextAnchor.UpperLeft, FontStyle.Normal);
+            _pvaTrashTalkText = CreateText(talkCard.transform, "Body", "来吧，让我看看你的运营有几斤几两！", 14, new Color(0.96f, 0.98f, 1f), TextAnchor.UpperLeft, FontStyle.Normal);
+            _pvaTrashTalkText.supportRichText = true;
             _pvaTrashTalkText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _pvaTrashTalkText.verticalOverflow = VerticalWrapMode.Truncate;
             _pvaTrashTalkText.lineSpacing = 1.25f;

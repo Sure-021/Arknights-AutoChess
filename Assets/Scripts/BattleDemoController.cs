@@ -51,8 +51,23 @@ namespace ArknightsAutoChess
         private const string PrefKey_DefaultSpeed = "ZCC_DefaultSpeed";
         private const string PrefKey_UncappedMode = "ZCC_UncappedMode";
         private const string PrefKey_Difficulty = "ZCC_Difficulty";
-        private static readonly int[] WindowPresetWidths = { 1280, 1600, 1920 };
-        private static readonly int[] WindowPresetHeights = { 720, 900, 1080 };
+        private static readonly int[] WindowPresetWidths = { 1280, 1600, 1920, 2560, 3840 };
+        private static readonly int[] WindowPresetHeights = { 720, 900, 1080, 1440, 2160 };
+
+        private static int GetDefaultWindowResPreset()
+        {
+            int sw = Display.main.systemWidth;
+            int sh = Display.main.systemHeight;
+            if (sw >= 3840 && sh >= 2160) return 3; // 4K monitor -> comfortable 2K windowed default (4K selectable + native borderless)
+            if (sw >= 2560 && sh >= 1440) return 2; // 2K monitor -> comfortable 1080p windowed default (2K selectable + native borderless)
+            if (sw >= 1920 && sh >= 1080) return 1; // 1080p monitor -> 900p windowed default
+            return 0;
+        }
+
+        private static float GetUiPixelScale()
+        {
+            return Mathf.Max(0.75f, Screen.height / 1080f);
+        }
 
         private Camera _letterboxClearCam;
         private int _lastViewportW = -1;
@@ -292,8 +307,8 @@ namespace ArknightsAutoChess
             _hud.OnExitApplication += QuitApp;
             _hud.OnQuit += QuitApp;
 
-            int defaultResPreset = (Display.main.systemWidth >= 1920 && Display.main.systemHeight >= 1080) ? 1 : 0;
-            _windowResPreset = Mathf.Clamp(PlayerPrefs.GetInt(PrefKey_WinResPreset, defaultResPreset), 0, 2);
+            int defaultResPreset = GetDefaultWindowResPreset();
+            _windowResPreset = Mathf.Clamp(PlayerPrefs.GetInt(PrefKey_WinResPreset, defaultResPreset), 0, WindowPresetWidths.Length - 1);
             float savedSpd = PlayerPrefs.GetFloat(PrefKey_DefaultSpeed, 1f);
             _defaultCombatSpeed = savedSpd >= 3.5f ? 4f : (savedSpd >= 1.5f ? 2f : 1f);
             _uncappedStacksMode = PlayerPrefs.GetInt(PrefKey_UncappedMode, 0) != 0;
@@ -1779,7 +1794,7 @@ namespace ArknightsAutoChess
                 }
                 else
                 {
-                    if (_gold < RefreshCost) { _audio?.PlayInvalidAction(); SetNotice($"刷新商店需要 {RefreshCost} 金"); RefreshHud(); return; }
+                    if (_gold < RefreshCost) { _audio?.PlayInvalidAction(); _hud?.TriggerRefreshButtonReject(); SetNotice($"刷新商店需要 {RefreshCost} 金"); RefreshHud(); return; }
                     _gold -= RefreshCost;
                 }
             }
@@ -1809,6 +1824,7 @@ namespace ArknightsAutoChess
             RollShopSlots();
             CheckEconomyMilestones();
             RefreshHud();
+            _hud?.TriggerShopRefreshAnimation();
         }
 
         public void ToggleFreeze()
@@ -1823,7 +1839,7 @@ namespace ArknightsAutoChess
         {
             if (_gameEnded) return;
             if (_level >= MaxLevel) { _audio?.PlayInvalidAction(); return; }
-            if (_gold < XpBuyCost) { _audio?.PlayInvalidAction(); SetNotice($"购买经验需要 {XpBuyCost} 金"); RefreshHud(); return; }
+            if (_gold < XpBuyCost) { _audio?.PlayInvalidAction(); _hud?.TriggerBuyXpButtonReject(); SetNotice($"购买经验需要 {XpBuyCost} 金"); RefreshHud(); return; }
             _gold -= XpBuyCost;
             _audio?.PlayBuyXp();
             GrantXp(4);
@@ -1889,7 +1905,7 @@ namespace ArknightsAutoChess
 
         public void SetWindowResPreset(int presetIndex)
         {
-            _windowResPreset = Mathf.Clamp(presetIndex, 0, 2);
+            _windowResPreset = Mathf.Clamp(presetIndex, 0, WindowPresetWidths.Length - 1);
             PlayerPrefs.SetInt(PrefKey_WinResPreset, _windowResPreset);
             PlayerPrefs.Save();
 #if !UNITY_EDITOR
@@ -1909,7 +1925,7 @@ namespace ArknightsAutoChess
                 Screen.SetResolution(Mathf.Max(1280, Display.main.systemWidth), Mathf.Max(720, Display.main.systemHeight), FullScreenMode.FullScreenWindow);
                 return;
             }
-            int idx = Mathf.Clamp(resPreset, 0, 2);
+            int idx = Mathf.Clamp(resPreset, 0, WindowPresetWidths.Length - 1);
             int sysW = Mathf.Max(1280, Display.main.systemWidth);
             int sysH = Mathf.Max(720, Display.main.systemHeight - 40);
             int targetW = Mathf.Min(WindowPresetWidths[idx], sysW);
@@ -1947,7 +1963,7 @@ namespace ArknightsAutoChess
 
         public void ResetSettingsToDefaults()
         {
-            int defaultResPreset = (Display.main.systemWidth >= 1920 && Display.main.systemHeight >= 1080) ? 1 : 0;
+            int defaultResPreset = GetDefaultWindowResPreset();
             _isBorderlessMode = true;
             _windowResPreset = defaultResPreset;
             _defaultCombatSpeed = 1f;
@@ -2536,16 +2552,21 @@ namespace ArknightsAutoChess
 
         private void HandleKeyboardShortcuts()
         {
-            if (_hud != null && (_hud.IsAnyModalOpen || _hud.IsTypingInInputField())) return;
             var kb = Keyboard.current;
             if (kb == null) return;
+            if (_hud != null && _hud.IsSettingsModalOpen)
+            {
+                if (kb.escapeKey.wasPressedThisFrame) _hud.CloseSettingsModal();
+                return;
+            }
+            if (_hud != null && (_hud.IsAnyModalOpen || _hud.IsTypingInInputField())) return;
             if (kb.dKey.wasPressedThisFrame) RefreshShop(false);
             else if (kb.sKey.wasPressedThisFrame) ToggleFreeze();
             else if (kb.gKey.wasPressedThisFrame) BuyXp();
             else if (kb.cKey.wasPressedThisFrame) HandleReadyOrRestart();
             else if (kb.mKey.wasPressedThisFrame) ToggleMute();
             else if (kb.f11Key.wasPressedThisFrame) ToggleDisplayMode();
-            else if (kb.escapeKey.wasPressedThisFrame) EnterTitleScreen();
+            else if (kb.escapeKey.wasPressedThisFrame) _hud?.OpenSettingsModal(0, true);
         }
 
         private void HandleMouseDragOrSelect()
@@ -2609,7 +2630,7 @@ namespace ArknightsAutoChess
             }
             else if (_draggingUnit != null && mouse.leftButton.isPressed)
             {
-                if (Vector2.Distance(screenPos, _dragStartScreenPos) > 10f) _wasDragMoved = true;
+                if (Vector2.Distance(screenPos, _dragStartScreenPos) > 10f * GetUiPixelScale()) _wasDragMoved = true;
                 if (_wasDragMoved && hitFloor)
                 {
                     _draggingUnit.Actor.SetWorldPositionOverride(hitWorld + Vector3.up * 0.22f);
@@ -2897,7 +2918,7 @@ namespace ArknightsAutoChess
                 if (actor == null || actor.IsDead || actor.Def == null) return;
                 Vector3 sp = cam.WorldToScreenPoint(actor.GetCenterWorldPos());
                 if (sp.z <= 0f) return;
-                float hitPx = (actor.Def.footprintW >= 3 || actor.Def.footprintH >= 3) ? 72f : 42f;
+                float hitPx = ((actor.Def.footprintW >= 3 || actor.Def.footprintH >= 3) ? 72f : 42f) * GetUiPixelScale();
                 float d = Vector2.Distance(new Vector2(sp.x, sp.y), screenPos);
                 if (d <= hitPx && d < bestDist)
                 {
@@ -3731,11 +3752,11 @@ namespace ArknightsAutoChess
             }
         }
 
-        public void HandleAvATriggerIntervention(string id, int supportSide)
+        public void HandleAvATriggerIntervention(string id, int targetSide)
         {
             if (!_pvaConfig.AllowAvAInterventions)
             {
-                SetNotice("本局已关闭黑哨系统（公平竞技模式）");
+                SetNotice("本局已关闭大手系统（公平竞技模式）");
                 return;
             }
             PvABotController botLeft = IsEightPlayerLobby && _lobby != null ? _lobby.GetFeaturedPairing()?.SeatA?.Bot : _avaBlueBot;
@@ -3744,48 +3765,45 @@ namespace ArknightsAutoChess
             if (!AvAMatchManager.IsInterventionAvailableInPhase(id, _isCombatPhase)) return;
             if (!_avaMatch.TrySpendIntervention(id)) return;
 
-            int sup = supportSide == 1 ? 1 : 0;
-            int opp = 1 - sup;
-            var supBot = sup == 0 ? botLeft : botRight;
-            var oppBot = opp == 0 ? botLeft : botRight;
-            string supLbl = GetAvASideName(sup);
-            string oppLbl = GetAvASideName(opp);
+            int tgt = targetSide == 1 ? 1 : 0;
+            var tgtBot = tgt == 0 ? botLeft : botRight;
+            string tgtLbl = GetAvASideName(tgt);
 
             switch (id)
             {
                 case AvAMatchManager.IntervStimMoney:
-                    supBot.ApplyExternalGoldDelta(6, $"观众空投+6金币给{supLbl}");
+                    tgtBot.ApplyExternalGoldDelta(6, $"大手空投+6金币给{tgtLbl}");
                     _audio?.PlayGoldBurst(6);
-                    SetNotice($"应援生效：偷偷给{supLbl}塞了 +6 金币！");
+                    SetNotice($"大手生效：偷偷给{tgtLbl}塞了 +6 金币！");
                     break;
                 case AvAMatchManager.IntervBoostStacks:
-                    string tr = supBot.ApplyExternalTopTraitStackBoost(25, $"观众应援加层");
+                    string tr = tgtBot.ApplyExternalTopTraitStackBoost(25, $"大手加层");
                     _audio?.PlayMiracleFreeChime();
-                    SetNotice($"应援生效：{supLbl}【{tr}】直接 +25 层！");
+                    SetNotice($"大手生效：{tgtLbl}【{tr}】直接 +25 层！");
                     break;
                 case AvAMatchManager.IntervBattleStim:
-                    int cnt = _engine.ApplyInterventionStim(sup, 0.40f, 6.0f, 0.20f);
-                    supBot.AppendRefereeEvent("观众投放战地兴奋剂(攻速+40%/20%护盾)");
+                    int cnt = _engine.ApplyInterventionStim(tgt, 0.40f, 6.0f, 0.20f);
+                    tgtBot.AppendRefereeEvent("大手投放战地兴奋剂(攻速+40%/20%护盾)");
                     _audio?.PlayCombatStart();
-                    SetNotice($"应援生效：{supLbl} {cnt} 名单位注射兴奋剂（攻速+40% + 护盾）！");
+                    SetNotice($"大手生效：{tgtLbl} {cnt} 名单位注射兴奋剂（攻速+40% + 护盾）！");
                     break;
                 case AvAMatchManager.IntervTaxAudit:
-                    oppBot.ApplyExternalGoldDelta(-5, $"裁判对{oppLbl}税务稽查-5金币");
+                    tgtBot.ApplyExternalGoldDelta(-5, $"大手对{tgtLbl}税务稽查-5金币");
                     _audio?.PlayInvalidAction();
-                    SetNotice($"黑哨生效：没收{oppLbl} 5 金币！");
+                    SetNotice($"大手生效：没收{tgtLbl} 5 金币！");
                     break;
                 case AvAMatchManager.IntervLightning:
-                    string hitName = _engine.ApplyInterventionLightning(opp, 0.18f, 3.0f);
-                    oppBot.AppendRefereeEvent($"黑哨雷罚劈中{hitName}(18%真伤+眩晕3秒)");
+                    string hitName = _engine.ApplyInterventionLightning(tgt, 0.18f, 3.0f);
+                    tgtBot.AppendRefereeEvent($"大手雷罚劈中{hitName}(18%真伤+眩晕3秒)");
                     TriggerCameraShake(0.28f, 0.30f);
                     _audio?.PlayPlayerHpLoss(12);
-                    SetNotice($"黑哨雷罚：一道闪电劈中{oppLbl}核心【{hitName}】并眩晕 3 秒！");
+                    SetNotice($"大手雷罚：一道闪电劈中{tgtLbl}核心【{hitName}】并眩晕 3 秒！");
                     break;
                 case AvAMatchManager.IntervFrostWave:
-                    int fc = _engine.ApplyInterventionFrostWave(opp, 4.0f, 1.6f);
-                    oppBot.AppendRefereeEvent("黑哨释放场地寒潮冻结全员");
+                    int fc = _engine.ApplyInterventionFrostWave(tgt, 4.0f, 1.6f);
+                    tgtBot.AppendRefereeEvent("大手释放场地寒潮冻结全员");
                     _audio?.PlayRoundDefeat();
-                    SetNotice($"场地寒潮：{oppLbl} {fc} 名单位被冻结减速！");
+                    SetNotice($"场地寒潮：{tgtLbl} {fc} 名单位被冻结减速！");
                     break;
             }
             RefreshAvAHudOnly();

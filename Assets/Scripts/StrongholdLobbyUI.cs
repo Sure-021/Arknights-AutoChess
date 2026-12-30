@@ -227,10 +227,10 @@ namespace ArknightsAutoChess
                 string traitBrief = seat.IsHuman ? $"Lv.{humanLvl}" : $"Lv.{seat.GetLevel(humanLvl)} · {seat.PreferredFaction}";
                 row.SubText.text = tag + traitBrief;
                 row.Bg.color = isFeatured
-                    ? new Color(0.08f, 0.14f, 0.24f, 0.94f)
-                    : (alive ? new Color(0.032f, 0.050f, 0.084f, 0.88f) : new Color(0.025f, 0.030f, 0.044f, 0.72f));
+                    ? new Color(0.000f, 0.898f, 1.000f, 0.16f)
+                    : new Color(0f, 0f, 0f, 0f);
                 if (row.Border != null)
-                    row.Border.color = isChamp ? new Color(1f, 0.82f, 0.28f, 0.85f) : (isFeatured ? new Color(0.34f, 0.84f, 1f, 0.72f) : new Color(1f, 1f, 1f, 0.12f));
+                    row.Border.color = new Color(0f, 0f, 0f, 0f);
             }
 
             // Top-left featured summary + 8P public chat log
@@ -292,52 +292,51 @@ namespace ArknightsAutoChess
             _lobbyHudRoot.transform.SetParent(root, false);
             StretchFull(_lobbyHudRoot);
 
-            // 1. Top-Left: Featured Match Header + 8-Player Public Chat & Elimination Feed (316 x 268)
-            var chatCard = CreatePanel(_lobbyHudRoot.transform, "Lobby8ChatCard", new Color(0.030f, 0.048f, 0.082f, 0.86f), 10f);
+            // 1. Top-Left: Transparent Floating Match Header & Public Chat Feed (NO dark box fill, NO border!)
+            var chatCard = CreatePanel(_lobbyHudRoot.transform, "Lobby8ChatCard", new Color(0f, 0f, 0f, 0f), 14f);
             SetAnchoredRect(chatCard, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -68f), new Vector2(316f, 268f));
-            AddGlassBorder(chatCard, new Color(0.98f, 0.78f, 0.28f, 0.48f), 10f);
-            var chAcc = CreateFlatPanel(chatCard.transform, "TopAcc", new Color(0.98f, 0.78f, 0.28f, 0.90f));
-            SetAnchoredRect(chAcc, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(-24f, 2f));
 
-            _lobbyTopHeaderText = CreateText(chatCard.transform, "Header", "8人循环赛 · 公屏频道", 13, new Color(0.98f, 0.84f, 0.42f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            _lobbyTopHeaderText = CreateText(chatCard.transform, "Header", "8人循环赛 · 公屏频道", 13, new Color(0.765f, 0.961f, 1.000f), TextAnchor.MiddleLeft, FontStyle.Bold);
             _lobbyTopHeaderText.resizeTextForBestFit = true; _lobbyTopHeaderText.resizeTextMinSize = 11; _lobbyTopHeaderText.resizeTextMaxSize = 13;
             SetAnchoredRect(_lobbyTopHeaderText.gameObject, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(-24f, 22f));
+            AddTextShadow(_lobbyTopHeaderText);
 
-            _lobbyTopSubText = CreateText(chatCard.transform, "Sub", "HP 100 · Lv.1 · 金 1", 11, new Color(0.68f, 0.86f, 0.98f), TextAnchor.MiddleLeft, FontStyle.Normal);
+            _lobbyTopSubText = CreateText(chatCard.transform, "Sub", "HP 100 · Lv.1 · 金 1", 11, new Color(0.74f, 0.88f, 0.99f), TextAnchor.MiddleLeft, FontStyle.Normal);
             SetAnchoredRect(_lobbyTopSubText.gameObject, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -31f), new Vector2(-24f, 18f));
+            AddTextShadow(_lobbyTopSubText);
 
-            var cSep = CreateFlatPanel(chatCard.transform, "Sep", new Color(1f, 1f, 1f, 0.12f));
-            SetAnchoredRect(cSep, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -52f), new Vector2(-24f, 1f));
-
-            _lobbyChatBodyText = CreateText(chatCard.transform, "ChatBody", "", 11, new Color(0.92f, 0.95f, 0.98f), TextAnchor.LowerLeft, FontStyle.Normal);
+            _lobbyChatBodyText = CreateText(chatCard.transform, "ChatBody", "", 11, new Color(0.94f, 0.97f, 1f), TextAnchor.LowerLeft, FontStyle.Normal);
             _lobbyChatBodyText.supportRichText = true;
             _lobbyChatBodyText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _lobbyChatBodyText.verticalOverflow = VerticalWrapMode.Truncate;
             _lobbyChatBodyText.lineSpacing = 1.18f;
             SetAnchoredRect(_lobbyChatBodyText.gameObject, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -21f), new Vector2(-24f, -74f));
+            AddTextShadow(_lobbyChatBodyText);
 
-            // 2. Top-Right: 8-Player Standings Ladder (272 x 404)
-            var ladder = CreatePanel(_lobbyHudRoot.transform, "Lobby8Standings", new Color(0.028f, 0.044f, 0.078f, 0.88f), 10f);
+            // 2. Top-Right: Transparent Floating 8-Player Standings Ladder (NO dark slab, NO outer border!)
+            var ladder = CreatePanel(_lobbyHudRoot.transform, "Lobby8Standings", new Color(0f, 0f, 0f, 0f), 14f);
             SetAnchoredRect(ladder, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -68f), new Vector2(272f, 404f));
-            AddGlassBorder(ladder, new Color(0.28f, 0.80f, 1.00f, 0.46f), 10f);
 
-            var lHdr = CreateText(ladder.transform, "Title", "8人循环赛排行", 14, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+            var lHdr = CreateText(ladder.transform, "Title", "8人实时血量榜", 14, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(lHdr.gameObject, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -10f), new Vector2(130f, 22f));
-            _lobbyPoolBadgeText = CreateText(ladder.transform, "PoolBadge", "卡池 --/--", 11, new Color(0.32f, 0.92f, 0.72f), TextAnchor.MiddleRight, FontStyle.Bold);
+            AddTextShadow(lHdr);
+            _lobbyPoolBadgeText = CreateText(ladder.transform, "PoolBadge", "卡池 --/--", 11, new Color(0.294f, 0.906f, 0.820f), TextAnchor.MiddleRight, FontStyle.Bold);
             SetAnchoredRect(_lobbyPoolBadgeText.gameObject, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-10f, -10f), new Vector2(118f, 22f));
+            AddTextShadow(_lobbyPoolBadgeText);
 
             for (int i = 0; i < 8; i++)
             {
                 var rw = new LadderRowWidgets();
                 _ladderRows[i] = rw;
-                var rowGo = CreatePanel(ladder.transform, $"Row_{i}", new Color(0.032f, 0.050f, 0.084f, 0.88f), 6f);
+                var rowGo = CreatePanel(ladder.transform, $"Row_{i}", new Color(0f, 0f, 0f, 0f), 12f);
                 SetAnchoredRect(rowGo, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -40f - i * 44f), new Vector2(252f, 39f));
                 rw.Root = rowGo;
                 rw.Bg = rowGo.GetComponent<Image>();
-                rw.Border = AddGlassBorder(rowGo, new Color(1f, 1f, 1f, 0.12f), 6f);
+                rw.Border = AddGlassBorder(rowGo, new Color(0f, 0f, 0f, 0f), 12f);
                 rw.Btn = rowGo.AddComponent<Button>();
                 rw.Btn.targetGraphic = rw.Bg;
                 ApplyButtonStyle(rw.Btn);
+                rowGo.AddComponent<UiHoverLift>().HoverScale = 1.02f;
                 int rowIdx = i;
                 rw.Btn.onClick.AddListener(() => { if (_ladderRows[rowIdx].BoundSeatIndex >= 0) OnLobbySelectSeat?.Invoke(_ladderRows[rowIdx].BoundSeatIndex); });
 
@@ -364,10 +363,9 @@ namespace ArknightsAutoChess
                 rw.HpFill = fill.AddComponent<Image>(); rw.HpFill.sprite = _whiteSprite; rw.HpFill.color = Color.cyan;
             }
 
-            // 3. Featured Right/Red compact card below ladder (for AvA 8P)
-            _lobbyFeaturedRedCard = CreatePanel(_lobbyHudRoot.transform, "Lobby8FeaturedRed", new Color(0.055f, 0.028f, 0.046f, 0.90f), 9f);
+            // 3. Featured Right/Red compact floating summary below ladder (transparent, borderless!)
+            _lobbyFeaturedRedCard = CreatePanel(_lobbyHudRoot.transform, "Lobby8FeaturedRed", new Color(0f, 0f, 0f, 0f), 14f);
             SetAnchoredRect(_lobbyFeaturedRedCard, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -480f), new Vector2(272f, 76f));
-            AddGlassBorder(_lobbyFeaturedRedCard, new Color(0.98f, 0.40f, 0.36f, 0.58f), 9f);
             _lobbyRedNameText = CreateText(_lobbyFeaturedRedCard.transform, "Name", "右方选手", 13, new Color(1.00f, 0.62f, 0.56f), TextAnchor.MiddleLeft, FontStyle.Bold);
             SetAnchoredRect(_lobbyRedNameText.gameObject, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -9f), new Vector2(-24f, 20f));
             _lobbyRedHpText = CreateText(_lobbyFeaturedRedCard.transform, "Hp", "HP 100", 14, Color.white, TextAnchor.MiddleRight, FontStyle.Bold);
