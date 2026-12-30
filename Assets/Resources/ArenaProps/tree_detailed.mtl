@@ -1,0 +1,22 @@
+# Converted from Kenney CC0 nature/tree_detailed
+newmtl leafsGreen
+Ka 1.0000 1.0000 1.0000
+Kd 0.4357 0.8975 0.8339
+Ks 0.0000 0.0000 0.0000
+Ns 10.0000
+d 1.0000
+
+newmtl woodBark
+Ka 1.0000 1.0000 1.0000
+Kd 0.9466 0.7388 0.6134
+Ks 0.0000 0.0000 0.0000
+Ns 10.0000
+d 1.0000
+
+newmtl _defaultMat
+Ka 1.0000 1.0000 1.0000
+Kd 1.0000 1.0000 1.0000
+Ks 0.0000 0.0000 0.0000
+Ns 10.0000
+d 1.0000
+
